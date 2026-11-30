@@ -14,3 +14,7 @@ Boss;Reward;Functionalities
 14;ShopOfferPlus1;HalfRoundNapoleondors
 15;RareCardPoolPlus10;BurnCashEndTurn
 16;DisclosureUntilRunEnd;NoFirstTurnTrading
+17;DropPlus4;BlockDropCards
+18;OpeningForecast;MorseTelegram
+19;EarlyVictoryDividend;RandomMarketOdds
+20;FirstTurnWaterloo;RotateHoldings

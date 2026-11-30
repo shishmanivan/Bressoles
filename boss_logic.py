@@ -25,6 +25,10 @@ BOSS_LEVELS = {
     "14_Peabody.png": 1,
     "15_Astor.png": 1,
     "16_Whitney.png": 1,
+    "17_Rothschild.png": 2,
+    "18_Morse.png": 1,
+    "19_Vanderbilt.png": 2,
+    "20_Little.png": 1,
 }
 
 CATEGORY_TWO_BASE_B_SHARES = 4
@@ -52,13 +56,15 @@ def get_category_two_start_b_shares(boss_number):
     return CATEGORY_TWO_BASE_B_SHARES
 
 
-def get_bosses_for_boss_level(boss_level: int):
+def get_bosses_for_boss_level(boss_level: int, *, campaign_level=None):
     """Return all boss filenames assigned to a boss difficulty tier."""
     try:
         normalized_level = int(boss_level)
     except (TypeError, ValueError):
         return []
-    return [filename for filename, level in BOSS_LEVELS.items() if level == normalized_level]
+    return [filename for filename, level in BOSS_LEVELS.items() if level == normalized_level
+            and (filename != "20_Little.png" or campaign_level is None or campaign_level >= 4)
+            and (filename not in ("17_Rothschild.png", "19_Vanderbilt.png") or campaign_level is None or campaign_level >= 6)]
 
 
 def get_boss_level_from_number(boss_number, *, level_number=None, defeated_count=0):
@@ -77,7 +83,7 @@ def get_boss_level_from_number(boss_number, *, level_number=None, defeated_count
 def _build_level5_default_roster():
     """Build a deterministic fallback for the four-step level-5 route."""
     level_one_bosses = get_bosses_for_boss_level(1)
-    level_two_bosses = get_bosses_for_boss_level(2)
+    level_two_bosses = get_bosses_for_boss_level(2, campaign_level=5)
     return [
         level_one_bosses[:2],
         level_one_bosses[2:4],
@@ -104,7 +110,7 @@ LEVEL_BOSS_ROUNDS = {
 # -------------------------------
 # Level 3 dynamic boss roster
 # -------------------------------
-def _generate_level3_boss_roster(bosses_required: int, *, rng=random):
+def _generate_level3_boss_roster(bosses_required: int, *, level=3, rng=random):
     """Level 3: pick N distinct bosses from the level-3 pool, shuffled, with no player choice."""
     candidates = [
         "2_AdamSmith.png",
@@ -114,6 +120,8 @@ def _generate_level3_boss_roster(bosses_required: int, *, rng=random):
         "6_Arkwright.png",
         "16_Whitney.png",
     ]
+    if level >= 4:
+        candidates.append("20_Little.png")
     rng.shuffle(candidates)
     try:
         n = int(bosses_required or 0)
@@ -124,7 +132,7 @@ def _generate_level3_boss_roster(bosses_required: int, *, rng=random):
     return [[fn] for fn in chosen]
 
 
-def _ensure_level3_roster(bp_state: dict, bosses_required: int, *, rng=random):
+def _ensure_level3_roster(bp_state: dict, bosses_required: int, *, level=3, rng=random):
     """Ensure bp_state has a stable roster for the current Level 3 run (and matches bosses_required)."""
     roster = bp_state.get("roster")
     expected_len = max(1, int(bosses_required or 1))
@@ -136,6 +144,8 @@ def _ensure_level3_roster(bp_state: dict, bosses_required: int, *, rng=random):
         "6_Arkwright.png",
         "16_Whitney.png",
     }
+    if level >= 4:
+        level3_pool.add("20_Little.png")
     if isinstance(roster, list) and len(roster) == expected_len:
         roster_bosses = [step[0] for step in roster if isinstance(step, list) and len(step) == 1]
         if (
@@ -144,7 +154,7 @@ def _ensure_level3_roster(bp_state: dict, bosses_required: int, *, rng=random):
             and set(roster_bosses).issubset(level3_pool)
         ):
             return roster
-    roster = _generate_level3_boss_roster(bosses_required, rng=rng)
+    roster = _generate_level3_boss_roster(bosses_required, level=level, rng=rng)
     bp_state["roster"] = roster
     return roster
 
@@ -156,7 +166,7 @@ def _generate_level5_boss_roster(bosses_required: int, *, rng=random):
     """Level 5: two category-one steps, then two category-two steps."""
     pools = {
         1: get_bosses_for_boss_level(1),
-        2: get_bosses_for_boss_level(2),
+        2: get_bosses_for_boss_level(2, campaign_level=5),
     }
     rng.shuffle(pools[1])
     rng.shuffle(pools[2])
@@ -180,7 +190,7 @@ def _ensure_level5_roster(bp_state: dict, bosses_required: int, *, rng=random):
     roster = bp_state.get("roster")
     expected_len = max(1, int(bosses_required or 1))
     level_one_bosses = set(get_bosses_for_boss_level(1))
-    level_two_bosses = set(get_bosses_for_boss_level(2))
+    level_two_bosses = set(get_bosses_for_boss_level(2, campaign_level=5))
     if isinstance(roster, list) and len(roster) == expected_len:
         first_category_steps = roster[: min(2, expected_len)]
         second_category_steps = roster[min(2, expected_len) :]
@@ -265,7 +275,7 @@ def _ensure_level6_roster(bp_state: dict, bosses_required: int, *, first_tier_co
 def get_level_boss_roster(level, bp_state, bosses_required, *, rng=random):
     """Use the saved lineup when available, or build this level's starting route."""
     if level in (3, 4):
-        return _ensure_level3_roster(bp_state, bosses_required, rng=rng)
+        return _ensure_level3_roster(bp_state, bosses_required, level=level, rng=rng)
     if level == 5:
         return _ensure_level5_roster(bp_state, bosses_required, rng=rng)
     if level in (6, 7):
@@ -426,6 +436,18 @@ def apply_boss_reward(reward_string, gameplay_instance):
             return
 
         normalized_reward = str(reward_string).strip().replace(" ", "").replace("_", "").replace("-", "").lower()
+        if normalized_reward == "earlyvictorydividend":
+            game_state.vanderbilt_dividend = True
+            return
+        if normalized_reward == "firstturnwaterloo":
+            game_state.little_forecast = True
+            return
+        if normalized_reward == "openingforecast":
+            game_state.morse_forecast = True
+            return
+        if normalized_reward == "dropplus4":
+            game_state.rothschild_drop_bonus += 4
+            return
         if normalized_reward == "disclosureuntilrunend":
             game_state.whitney_disclosure_active = True
             return
@@ -701,6 +723,28 @@ def apply_boss_functionality(func_string, gameplay_instance):
             print("Applied boss functionality: odd-turn trading only enabled")
             return
 
+        if normalized_func == "randommarketodds":
+            saved = (getattr(gameplay_instance, "_initial_saved_state", None) or {}).get("vanderbilt_probabilities")
+            if saved:
+                gameplay_instance.vanderbilt_probabilities = {int(k): dict(v) for k, v in saved.items()}
+            else:
+                gameplay_instance.vanderbilt_probabilities = {}
+                for market in range(3):
+                    # Two separators among 100 points yield uniform integer triples, including zeros.
+                    left, right = sorted(random.sample(range(102), 2))
+                    gameplay_instance.vanderbilt_probabilities[market] = {
+                        "fall": left, "flat": right - left - 1, "rise": 101 - right,
+                    }
+            return
+        if normalized_func == "rotateholdings":
+            gameplay_instance.little_rotation = True
+            return
+        if normalized_func == "morsetelegram":
+            gameplay_instance.morse_telegram = True
+            return
+        if normalized_func == "blockdropcards":
+            gameplay_instance.boss_blocks_drop = True
+            return
         if normalized_func == "nofirstturntrading":
             setattr(gameplay_instance, "boss_no_first_turn_trading", True)
             return

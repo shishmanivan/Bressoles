@@ -43,7 +43,7 @@ class MalthusBossTests(unittest.TestCase):
                     "11_Malthus.png",
                     "12_Ricardo.png",
                     "13_Say.png",
-                    "14_Peabody.png",
+                    "7_Kolbe.png",
                 }
             )
         )

@@ -56,6 +56,7 @@ from card_catalog import (
     GOLD_OVERVALUATION_CARD_ID,
     GOLD_STRATEGIC_DEFAULT_CARD_ID,
     GOLD_DIVIDEND_CARD_ID,
+    DROP_CARD_IDS,
     PRICE_CARD_ACTIONS,
     GOLD_WATERLOO_BASE_CHANCE,
     GOLD_WATERLOO_CARD_ID,
@@ -326,6 +327,10 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             if "step" in snapshot:
                 setattr(self, ("StepA", "StepB", "StepC")[market], snapshot["step"])
 
+    def _base_market_odds(self):
+        return {**(getattr(self, "vanderbilt_probabilities", None) or {}),
+                **(getattr(self, "standardization_probabilities", None) or {})}
+
     def _is_standardization_active(self):
         return GOLD_STANDARDIZATION_CARD_ID in getattr(self, "active_gold_cards", ())
 
@@ -466,6 +471,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.boss_odd_turn_trading_only = False
         self.boss_no_first_turn_trading = False
         self.boss_forbid_price_2_buys = False
+        self.little_previous_markets = []
+        self.boss_blocks_drop = False
         self.boss_limit_red_gain_drop_per_turn = False
         self.boss_block_card_turn_extensions = False
         self.boss_market_slots_per_market = 3
@@ -750,6 +757,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.card_images_market = card_assets["card_images_market"]
         self.card_images_side = card_assets["card_images_side"]
         self.card_actions = card_assets["card_actions"]
+        for card_id in DROP_CARD_IDS:
+            self.card_actions[card_id] -= game_state.rothschild_drop_bonus
         self.card_turns = card_assets["card_turns"]
         self._apply_silver_rollover_bonus()
         
@@ -979,7 +988,12 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             self._save_active_game()
         self._start_lifecycle_turn_reminder()
 
+        if not self._initial_saved_state:
+            self._trade_morse_telegram()
         self._overvaluation_ready = True
+        if game_state.little_forecast and self.Day == 1 and self.win_lose_state is None and self.waterloo_preview_movements is None and not self.turn_resolution_active:
+            self.waterloo_preview_movements = list(self.update_stock_prices() or [])
+            self._save_active_game()
 
     def _build_deck_toggle_rect(self):
         width = self.deck_toggle_card.get_width() if self.deck_toggle_card else 64
@@ -1766,7 +1780,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
 
     def _is_stock_bot_allowed(self):
         try:
-            return has_active_condition(self, BOSS_TRADING)
+            return getattr(self, "morse_telegram", False) or has_active_condition(self, BOSS_TRADING)
         except (TypeError, ValueError):
             return False
 
@@ -1840,7 +1854,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
                 self.stock_bot = bot_class.from_state(self._stock_bot_saved_state)
             else:
                 self.stock_bot = bot_class(
-                    money=0,
+                    money=10 if getattr(self, "morse_telegram", False) else 0,
                     quantities=self.stock_bot_start_quantities,
                 )
             if hasattr(self.stock_bot, "blocked_buy_prices"):
@@ -1867,11 +1881,29 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             double_fall_markets=self._get_shakeout_markets(),
             double_fall_bonus=self._get_probability_amplifier_bonus(),
             double_fall_count=self._get_shakeout_count(),
-            base_probabilities=getattr(self, "standardization_probabilities", None),
+            base_probabilities=self._base_market_odds(),
             copy_snapshots=getattr(self, "market_copy_snapshots", None),
             price_support_markets=self._price_support_markets() if include_price_support else (),
             price_support_bonus=4 * len(game_state.get_active_price_support_rounds()),
         )
+
+    def _trade_morse_telegram(self):
+        if not getattr(self, "morse_telegram", False) or self.stock_bot is None:
+            return
+        market = random.randrange(3)
+        label = "ABC"[market]
+        key = label + "quantity"
+        price = (self.Aprice, self.BPrice, self.CPrice)[market]
+        odds = self._stock_bot_probabilities()[market]
+        bot = self.stock_bot
+        if odds["rise"] >= odds["fall"] and bot.money >= price:
+            bot.money -= price
+            bot.quantities[key] += 1
+            self._record_stock_bot_trade({"action": "trade", "bought": {label: 1}, "money": bot.money})
+        elif odds["fall"] > odds["rise"] and bot.quantities[key]:
+            bot.money += price
+            bot.quantities[key] -= 1
+            self._record_stock_bot_trade({"action": "trade", "sold": {label: 1}, "sold_value": {label: price}, "money": bot.money})
 
     def _run_stock_bot_turn(self):
         if not self.stock_bot_enabled:
@@ -1884,6 +1916,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         final_bot_day = self.Day >= self.LastTurn - 1
         if final_bot_day:
             decision = self.stock_bot.sell_all(self._current_prices())
+        elif getattr(self, "morse_telegram", False):
+            return False
         elif self.stock_bot_type == "advanced":
             decision = self.stock_bot.trade(
                 self._current_prices(),
@@ -2013,10 +2047,12 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             "market_copy_snapshots": getattr(self, "market_copy_snapshots", {}),
             "market_copy_resolved": sorted(getattr(self, "market_copy_resolved", set())),
             "market_copy_turn_state": getattr(self, "market_copy_turn_state", {}),
+            "vanderbilt_probabilities": getattr(self, "vanderbilt_probabilities", None),
             "standardization_probabilities": getattr(self, "standardization_probabilities", None),
             "tutorial_dismissed_this_round": sorted(getattr(self, "tutorial_dismissed_this_round", set())),
             "Goal": self.Goal,
             "Money": self.Money,
+            "little_previous_markets": list(self.little_previous_markets),
             "Day": self.Day,
             "LastTurn": self.LastTurn,
             "Dobor": self.Dobor,
@@ -2284,6 +2320,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             self.StepA, self.StepB, self.StepC = 2, 4, 6
             self._apply_volatility_steps()
         self._restore_market_copy_state(state)
+        self.little_previous_markets = list(state.get("little_previous_markets") or [])
         raw_waterloo_preview = state.get("waterloo_preview_movements")
         self.waterloo_preview_movements = (
             [dict(movement) for movement in raw_waterloo_preview if isinstance(movement, dict)]
@@ -2424,6 +2461,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         return False
 
     def _is_gain_drop_play_limit_reached(self, card_id=None):
+        if getattr(self, "boss_blocks_drop", False) and card_id in DROP_CARD_IDS:
+            return True
         if not getattr(self, "boss_limit_red_gain_drop_per_turn", False):
             return False
         if card_id is not None and not self._is_stephenson_market_card(card_id):
@@ -2640,6 +2679,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
     def _is_arrow_buy_blocked(self, frame_idx, arrow_type):
         if arrow_type not in (0, 1):
             return False
+        if frame_idx in getattr(self, "little_previous_markets", ()):
+            return True
         blocked_prices = self._blocked_buy_prices()
         if not blocked_prices:
             return False
@@ -3375,6 +3416,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             game_state.advance_disclosure_round()
             game_state.advance_price_support_round()
             self._add_reward_card_to_deck()
+            if game_state.vanderbilt_dividend and self.LastTurn > self.Day:
+                game_state.add_napoleondors(self.level_number, (self.LastTurn - self.Day) * 0.5)
             boss_reward_amount = max(
                 0.0,
                 float(game_state.napoleondors or 0) - napoleondors_before_rewards,
@@ -5255,7 +5298,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             random_rolls=random_rolls,
             price_support_markets=self._price_support_markets(),
             price_support_bonus=4 * len(game_state.get_active_price_support_rounds()),
-            base_probabilities=getattr(self, "standardization_probabilities", None),
+            base_probabilities=self._base_market_odds(),
             copy_snapshots=getattr(self, "market_copy_snapshots", None),
         )
         recorder = getattr(self, "market_roll_stats", None)
@@ -5721,6 +5764,21 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             self.end_turn_sound.play()
         if self._try_start_waterloo_preview():
             return True
+        for market in getattr(self, "little_previous_markets", ()):
+            key = ("Aquantity", "Bquantity", "Cquantity")[market]
+            quantity = getattr(self, key)
+            if quantity:
+                price = (self.Aprice, self.BPrice, self.CPrice)[market]
+                setattr(self, key, 0)
+                self.Money += quantity * price
+                self._newspaper_event("trade", stock="ABC"[market], action="sell", quantity=quantity, price=price, cash=self.Money)
+                self._reset_continuation_growth_streak(market)
+                self.surge_traded_this_turn = True
+                self.surge_turns_without_trade = 0
+        if getattr(self, "little_previous_markets", ()):
+            self._check_win_lose()
+            if self.win_lose_state is not None:
+                return True
         self._commit_other_stats_cards()
         self.turn_resolution_active = True
         self._apply_full_deployment_reward_if_needed()
@@ -5766,6 +5824,12 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
     def _try_start_waterloo_preview(self):
         if getattr(self, "waterloo_preview_movements", None) is not None:
             return False
+
+        if game_state.morse_forecast and self.Day == 1:
+            self.waterloo_preview_movements = list(self.update_stock_prices() or [])
+            self._reset_boss_turn_timer()
+            self._save_active_game()
+            return True
 
         waterloo_slots = []
         for slot, card_id in enumerate(self._active_lifecycle_cards()):
@@ -6103,11 +6167,14 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
 
         if self.win_lose_state is None:
             if self.Day < self.LastTurn:
+                if getattr(self, "little_rotation", False):
+                    self.little_previous_markets = [i for i, q in enumerate((self.Aquantity, self.Bquantity, self.Cquantity)) if q > 0]
                 self.Day += 1
                 self._check_win_lose()
                 if self.win_lose_state is None:
                     self._start_lifecycle_turn_reminder()
                     self._roll_shareholder_market_shutdown()
+                    self._trade_morse_telegram()
             else:
                 print(f"ERROR: Day==LastTurn but game didn't end! Forcing end.")
                 if self.Money >= self.Goal and self._can_win_against_current_boss():

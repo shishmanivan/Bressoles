@@ -443,6 +443,8 @@ def _empty_progress():
         "shop_deck_cards": [],
         "removed_deck_cards_by_level": {},
         "investment_card_bonuses": {},
+        "vanderbilt_dividend": False,
+        "rothschild_drop_bonus": 0,
         "profit_reward_bonus": 0,
         "updown_probability_bonus": 0,
         "variance_offer_bought_count": 0,
@@ -454,6 +456,8 @@ def _empty_progress():
         "price_cut_assistance_shown_levels": [],
         "price_cut_assistance_milestones": {},
         "disclosure_rounds_remaining": 0,
+        "little_forecast": False,
+        "morse_forecast": False,
         "whitney_disclosure_active": False,
         "active_price_support_rounds": [],
         "protective_put_charges": 0,
@@ -1044,6 +1048,8 @@ def apply_profile_to_game_state(profile_or_slot):
     except (TypeError, ValueError, OverflowError):
         game_state.shop_rerolls = 0
     game_state.removed_deck_cards_by_level = _restore_int_key_lists(progress.get("removed_deck_cards_by_level") or {})
+    game_state.vanderbilt_dividend = bool(progress.get("vanderbilt_dividend", False))
+    game_state.rothschild_drop_bonus = max(0, int(progress.get("rothschild_drop_bonus", 0) or 0))
     game_state.investment_card_bonuses = {
         card_id: bonus
         for card_id, bonus in _restore_int_value_dict(
@@ -1085,6 +1091,8 @@ def apply_profile_to_game_state(profile_or_slot):
         )
     except (TypeError, ValueError):
         game_state.disclosure_rounds_remaining = 0
+    game_state.little_forecast = bool(progress.get("little_forecast", False))
+    game_state.morse_forecast = bool(progress.get("morse_forecast", False))
     game_state.whitney_disclosure_active = bool(progress.get("whitney_disclosure_active", False))
     game_state.active_price_support_rounds = [
         min(5, value) for value in _restore_int_list(progress.get("active_price_support_rounds") or []) if value > 0
@@ -1374,6 +1382,8 @@ def _capture_progress():
         "round_reward_cards": _serialize_int_key_lists(game_state.round_reward_cards),
         "shop_deck_cards": _serialize_int_list(game_state.shop_deck_cards),
         "removed_deck_cards_by_level": _serialize_int_key_lists(game_state.removed_deck_cards_by_level),
+        "vanderbilt_dividend": game_state.vanderbilt_dividend,
+        "rothschild_drop_bonus": game_state.rothschild_drop_bonus,
         "investment_card_bonuses": _serialize_int_value_dict(
             game_state.get_active_investment_card_bonuses()
         ),
@@ -1388,6 +1398,8 @@ def _capture_progress():
         "price_cut_assistance_shown_levels": sorted(game_state.price_cut_assistance_shown_levels),
         "price_cut_assistance_milestones": dict(game_state.price_cut_assistance_milestones),
         "disclosure_rounds_remaining": game_state.get_disclosure_rounds_remaining(),
+        "little_forecast": game_state.little_forecast,
+        "morse_forecast": game_state.morse_forecast,
         "whitney_disclosure_active": bool(game_state.whitney_disclosure_active),
         "active_price_support_rounds": game_state.get_active_price_support_rounds(),
         "protective_put_charges": game_state.get_protective_put_charges(),

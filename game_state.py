@@ -109,7 +109,9 @@ shop_deck_cards = []
 removed_deck_cards_by_level = {}
 
 # Permanent-until-defeat bonuses for Gain/Drop cards bought through Investment.
+vanderbilt_dividend = False
 investment_card_bonuses = {}
+rothschild_drop_bonus = 0
 INVESTMENT_EXCLUDED_CARD_IDS = frozenset({17, 18})
 profit_reward_bonus = 0
 updown_probability_bonus = 0
@@ -121,6 +123,8 @@ price_cut_purchases_by_level = {}
 price_cut_assistance_shown_levels = set()
 price_cut_assistance_milestones = {}
 disclosure_rounds_remaining = 0
+little_forecast = False
+morse_forecast = False
 whitney_disclosure_active = False
 active_price_support_rounds = []
 protective_put_charges = 0
@@ -1679,6 +1683,10 @@ def advance_disclosure_round():
 
 
 def clear_disclosure():
+    global little_forecast
+    little_forecast = False
+    global morse_forecast
+    morse_forecast = False
     global disclosure_rounds_remaining, whitney_disclosure_active
     whitney_disclosure_active = False
     if get_disclosure_rounds_remaining():
@@ -2192,6 +2200,10 @@ def reset_level_attempt(level_number):
     reset_napoleondors(level_number)
     clear_round_reward_cards(level_number)
     clear_removed_deck_cards(level_number)
+    global vanderbilt_dividend
+    vanderbilt_dividend = False
+    global rothschild_drop_bonus
+    rothschild_drop_bonus = 0
     clear_investment_card_bonuses()
     clear_pending_shop_discount()
     clear_correction_shop_cooldown()
@@ -2257,6 +2269,10 @@ def complete_level_run(level_number):
     reset_napoleondors(level)
     clear_round_reward_cards(level)
     clear_removed_deck_cards(level)
+    global vanderbilt_dividend
+    vanderbilt_dividend = False
+    global rothschild_drop_bonus
+    rothschild_drop_bonus = 0
     clear_investment_card_bonuses()
     clear_pending_shop_discount()
     clear_correction_shop_cooldown()
