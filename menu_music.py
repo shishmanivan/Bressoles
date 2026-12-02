@@ -128,6 +128,16 @@ class MenuMusic:
         with self._lock:
             self._play(path)
 
+    def play_round(self, boss_number):
+        if boss_number is None:
+            self.play()
+            return
+        path = BOSS_ROUND_MUSIC_PATHS.get(boss_number)
+        if path and os.path.isfile(path):
+            self.play(path)
+        else:
+            self.stop()
+
     def _play(self, path):
         if self._disabled:
             return
@@ -218,6 +228,10 @@ class MenuMusic:
                 return
             self._fade_generation += 1
             self._loaded = False
+            try:
+                self._remember_boss_position()
+            except (OSError, pygame.error):
+                pass
             try:
                 pygame.mixer.music.stop()
             except pygame.error:

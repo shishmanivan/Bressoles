@@ -6,7 +6,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 from game_data import load_language
 from gameplay_page import GameplayPage
-from localization import get_language, set_language, translate
+from localization import SUPPORTED_LANGUAGES, get_language, set_language, translate
 from shop_page import SPECIAL_ASSETS, SPECIAL_DESCRIPTIONS
 from round_page_helpers import resolve_boss_reward_text
 
@@ -66,8 +66,12 @@ class LocalizationContractTests(unittest.TestCase):
     def test_level5_final_text_describes_its_campaign_reward(self):
         russian = load_language("RU")
         english = load_language("ENG")
-        self.assertIn("Golden Stocks", russian["RewardLevel4FinalBoss"])
-        self.assertIn("Golden Stocks", english["RewardLevel4FinalBoss"])
+        for language in SUPPORTED_LANGUAGES:
+            with self.subTest(language=language):
+                text = load_language(language)["RewardLevel4FinalBoss"]
+                self.assertNotIn("Golden Stocks", text)
+                self.assertNotIn("Actions dorées", text)
+                self.assertIn(" 2 ", text)
         popup_text = resolve_boss_reward_text(
             "4_NicolasApper.png",
             5,

@@ -41,7 +41,8 @@ def shift_animation_clocks(page, elapsed):
 def sync_animation_clock(page, now, focused=True):
     """Freeze modals / lost focus; cap active catch-up after a stall to 250 ms."""
     paused = bool(page.deck_view_active or page.pause_menu_active
-                  or getattr(page, 'tutorial_hint', None) is not None or not focused)
+                  or getattr(page, 'tutorial_hint', None) is not None
+                  or getattr(page, 'protective_put_pending', 0) or not focused)
     previous = getattr(page, '_animation_clock_tick', now)
     delta = max(0, now - previous)
     suspended = getattr(page, '_animation_clock_paused', paused)

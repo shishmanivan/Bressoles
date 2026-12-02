@@ -20,6 +20,7 @@ from sound_assets import set_effects_volume
 from display_runtime import apply_display_settings
 from languages_page import LanguagesPage
 from asset_loaders import find_font_path_or_exit, load_main_background
+from boss_effects import parse_boss_functionality_spec
 from boss_logic import (
     LEVEL_BOSS_ROUNDS,
     apper_goal_boost,
@@ -50,7 +51,7 @@ from game_stats import (
     update_level_run_result,
     update_level_run_started,
 )
-from menu_music import BOSS_ROUND_MUSIC_PATHS, MenuMusic
+from menu_music import MenuMusic
 from shop_card_stats import set_shop_card_stats_file
 from card_acquisition_stats import configure_card_acquisition_stats
 from boss_page import BossPage
@@ -174,7 +175,7 @@ def _run_game(session):
 
     def run_gameplay(gameplay_page):
         boss_number = get_boss_number_from_filename(getattr(gameplay_page, "boss_filename", None))
-        menu_music.play(BOSS_ROUND_MUSIC_PATHS.get(boss_number))
+        menu_music.play_round(boss_number)
         try:
             return run_page(gameplay_page)
         finally:
@@ -435,9 +436,17 @@ def _run_game(session):
             clear_active_game=True,
         )
 
-    def choose_active_lifecycle_cards(level_number, is_boss_fight=False, round_number=None, difficulty=None):
+    def choose_active_lifecycle_cards(
+        level_number, is_boss_fight=False, round_number=None, difficulty=None, boss_filename=None,
+    ):
         if not game_state.has_selectable_lifecycle_cards():
             return "ok", {}
+        boss_number = get_boss_number_from_filename(boss_filename)
+        boss_entry = load_boss_rewards().get(boss_number, {}) if boss_number is not None else {}
+        block_card_turn_extensions = any(
+            effect.kind == "block_card_turn_extensions"
+            for effect in parse_boss_functionality_spec(boss_entry.get("Functionalities"))
+        )
         silver_page = SilverBlackPage(
             screen,
             font_path,
@@ -452,6 +461,7 @@ def _run_game(session):
             round_number=round_number,
             difficulty=difficulty,
             lang_dict=Lang,
+            block_card_turn_extensions=block_card_turn_extensions,
         )
         silver_result = run_page(silver_page)
         if silver_result == "back":
@@ -987,6 +997,7 @@ def _run_game(session):
                             boss_level,
                             round_number=round_num,
                             difficulty=difficulty,
+                            boss_filename=boss_filename,
                         )
                         if silver_status == "back":
                             round_result = run_page(round_page)
@@ -1082,6 +1093,7 @@ def _run_game(session):
                         silver_status, active_cards = choose_active_lifecycle_cards(
                             boss_level,
                             is_boss_fight=True,
+                            boss_filename=boss_filename,
                         )
                         if silver_status == "back":
                             round_result = run_page(round_page)

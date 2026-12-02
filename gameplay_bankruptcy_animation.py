@@ -16,6 +16,44 @@ def start(page, market):
     start_sequence(page, (market,))
 
 
+def is_active(page):
+    return bool(getattr(page, 'bankruptcy_animations', {})
+                or getattr(page, 'bankruptcy_sequence_queue', [])
+                or getattr(page, 'protective_put_pending', 0))
+
+
+def start_protected_sequence(page, fallen_markets, protected_markets):
+    """Insert protection confirmations between the affected markets in A/B/C order."""
+    queue = getattr(page, 'bankruptcy_sequence_queue', None)
+    if queue is None:
+        queue = page.bankruptcy_sequence_queue = []
+    falls = []
+    for market in range(3):
+        if market in protected_markets:
+            if falls:
+                queue.append(tuple(falls))
+                falls = []
+            queue.append('protective_put')
+        elif market in fallen_markets:
+            falls.append(market)
+    if falls:
+        queue.append(tuple(falls))
+    _start_next_phase(page)
+
+
+def _start_next_phase(page):
+    queue = getattr(page, 'bankruptcy_sequence_queue', [])
+    if (not queue or getattr(page, 'bankruptcy_animations', {})
+            or getattr(page, 'protective_put_pending', 0)):
+        return
+    phase = queue.pop(0)
+    if phase == 'protective_put':
+        crowd.stop(page)
+        page.protective_put_pending = getattr(page, 'protective_put_pending', 0) + 1
+    else:
+        start_sequence(page, phase)
+
+
 def start_sequence(page, markets):
     """One crowd clip; staggered impacts with overlapping falling shares."""
     markets = tuple(markets)
@@ -33,6 +71,8 @@ def start_sequence(page, markets):
 
 
 def update(page):
+    if getattr(page, 'protective_put_pending', 0):
+        return
     animations = getattr(page, 'bankruptcy_animations', {})
     now = pygame.time.get_ticks()
     if animations:
@@ -47,6 +87,7 @@ def update(page):
                 sound.play()
         if elapsed >= DURATION_MS:
             del animations[market]
+    _start_next_phase(page)
 
 
 def shake(page, market):

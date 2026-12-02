@@ -132,13 +132,13 @@ class ContentValidationTests(unittest.TestCase):
         from game_data import load_levels_config
         levels = copy.deepcopy(load_levels_config())
         levels[1]["Bosses"] = 2
-        levels[3]["Bosses"] = 7
+        levels[3]["Bosses"] = 8
         levels[10] = {"Rounds": None, "Bosses": None}
 
         errors = validate_game_content(levels=levels, check_source_csvs=False)
 
         self.assertIn("Level 1: expected 2 boss positions, route provides 1", errors)
-        self.assertIn("Level 3: expected 7 boss positions, route provides 6", errors)
+        self.assertIn("Level 3: expected 8 boss positions, route provides 7", errors)
         self.assertIn("LevelsData.csv: unsupported level 10", errors)
 
     def test_every_configured_boss_effect_has_a_known_format(self):

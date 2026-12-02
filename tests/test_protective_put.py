@@ -4,6 +4,8 @@ from unittest import mock
 import game_state
 import profile_manager
 import pygame
+import gameplay_bankruptcy_animation as bankruptcy_animation
+from gameplay_animation_clock import sync_animation_clock
 from shop_page import ShopPage
 from tests import test_market_copy_cards
 
@@ -117,3 +119,67 @@ class ProtectivePutTests(unittest.TestCase):
         page.events.return_value = [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN)]
         page.handle_input()
         self.assertEqual(page.protective_put_pending, 0)
+
+    def test_crash_shows_protection_in_market_order_and_resumes_after_long_confirmation(self):
+        for owned_market in range(3):
+            with self.subTest(owned_market=owned_market):
+                page = test_market_copy_cards.MarketCopyCardTests.page()
+                for market, attr in enumerate(('Aquantity', 'Bquantity', 'Cquantity')):
+                    setattr(page, attr, int(market == owned_market))
+                game_state.protective_put_charges = 1
+                page.side_cards_top[0] = 117
+                expected_prices = [2, 2, 2]
+                expected_prices[owned_market] = (12, 24, 36)[owned_market]
+                now = 1000
+                with mock.patch.object(bankruptcy_animation.crowd, 'start'), \
+                        mock.patch.object(bankruptcy_animation.crowd, 'update'), \
+                        mock.patch.object(bankruptcy_animation.crowd, 'stop'), \
+                        mock.patch('gameplay_page.pygame.time.get_ticks', side_effect=lambda: now):
+                    self.assertTrue(page._apply_market_crash_effect_if_needed())
+                    self.assertEqual((page.Aprice, page.BPrice, page.CPrice), tuple(expected_prices))
+                    self.assertEqual(game_state.get_protective_put_charges(), 0)
+                    self.assertEqual(list(page.bankruptcy_animations), list(range(owned_market)))
+                    self.assertEqual(page._is_protective_put_animating(), owned_market == 0)
+                    now += bankruptcy_animation.DURATION_MS + 3 * bankruptcy_animation.CRASH_STAGGER_MS
+                    bankruptcy_animation.update(page)
+                    self.assertFalse(page.bankruptcy_animations)
+                    self.assertTrue(page._is_protective_put_animating())
+                    self.assertTrue(page._has_effect_animations())
+                    # Reading the notification must not consume the remaining crash animation.
+                    now += 60000
+                    bankruptcy_animation.update(page)
+                    self.assertFalse(page.bankruptcy_animations)
+                    page._acknowledge_protective_put()
+                    bankruptcy_animation.update(page)
+                    remaining = list(range(owned_market + 1, 3))
+                    self.assertEqual(list(page.bankruptcy_animations), remaining)
+                    for animation in page.bankruptcy_animations.values():
+                        self.assertEqual(animation['start_time'], now)
+                        self.assertFalse(animation['impacted'])
+                    now += bankruptcy_animation.DURATION_MS + 3 * bankruptcy_animation.CRASH_STAGGER_MS
+                    bankruptcy_animation.update(page)
+                    self.assertFalse(bankruptcy_animation.is_active(page))
+
+    def test_crash_with_three_protections_waits_for_each_confirmation(self):
+        page = self.page
+        page.side_cards_top[0] = 117
+        game_state.protective_put_charges = 3
+        self.assertTrue(page._apply_market_crash_effect_if_needed())
+        self.assertEqual((page.Aprice, page.BPrice, page.CPrice), (12, 24, 36))
+        self.assertEqual(game_state.get_protective_put_charges(), 0)
+        for _ in range(3):
+            self.assertTrue(page._is_protective_put_animating())
+            self.assertTrue(page._has_effect_animations())
+            self.assertFalse(page.bankruptcy_animations)
+            page._acknowledge_protective_put()
+            bankruptcy_animation.update(page)
+        self.assertFalse(bankruptcy_animation.is_active(page))
+
+    def test_protection_confirmation_freezes_other_animation_clocks(self):
+        page = self.page
+        page.deck_view_active = page.pause_menu_active = False
+        page.current_price_animation = {'last_update': 1000}
+        page.protective_put_pending = 1
+        self.assertTrue(sync_animation_clock(page, 1000))
+        self.assertTrue(sync_animation_clock(page, 61000))
+        self.assertEqual(page.current_price_animation['last_update'], 61000)

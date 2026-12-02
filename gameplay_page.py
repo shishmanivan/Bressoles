@@ -839,6 +839,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.lifecycle_reminder_days_started = set()
         self.market_clear_animations = []
         self.bankruptcy_animations = {}
+        self.bankruptcy_sequence_queue = []
         self.parity_animation = None
         self.market_clear_animation_duration = 520
         
@@ -895,6 +896,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.stamp_on_paper_image = winlose_assets.get("stamp_on_paper_image")
         self.bankrupt_stamp_image = winlose_assets.get("bankrupt_stamp_image")
         self.bankruptcy_animations = {}
+        self.bankruptcy_sequence_queue = []
         self.parity_animation = None
         self.stamp_sound = winlose_assets.get("stamp_sound")
         self.probability_drop_sound = winlose_assets.get("probability_drop_sound")
@@ -988,8 +990,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             self._save_active_game()
         self._start_lifecycle_turn_reminder()
 
-        if not self._initial_saved_state:
-            self._trade_morse_telegram()
         self._overvaluation_ready = True
         if game_state.little_forecast and self.Day == 1 and self.win_lose_state is None and self.waterloo_preview_movements is None and not self.turn_resolution_active:
             self.waterloo_preview_movements = list(self.update_stock_prices() or [])
@@ -1780,7 +1780,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
 
     def _is_stock_bot_allowed(self):
         try:
-            return getattr(self, "morse_telegram", False) or has_active_condition(self, BOSS_TRADING)
+            return has_active_condition(self, BOSS_TRADING)
         except (TypeError, ValueError):
             return False
 
@@ -1854,7 +1854,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
                 self.stock_bot = bot_class.from_state(self._stock_bot_saved_state)
             else:
                 self.stock_bot = bot_class(
-                    money=10 if getattr(self, "morse_telegram", False) else 0,
+                    money=0,
                     quantities=self.stock_bot_start_quantities,
                 )
             if hasattr(self.stock_bot, "blocked_buy_prices"):
@@ -1887,24 +1887,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             price_support_bonus=4 * len(game_state.get_active_price_support_rounds()),
         )
 
-    def _trade_morse_telegram(self):
-        if not getattr(self, "morse_telegram", False) or self.stock_bot is None:
-            return
-        market = random.randrange(3)
-        label = "ABC"[market]
-        key = label + "quantity"
-        price = (self.Aprice, self.BPrice, self.CPrice)[market]
-        odds = self._stock_bot_probabilities()[market]
-        bot = self.stock_bot
-        if odds["rise"] >= odds["fall"] and bot.money >= price:
-            bot.money -= price
-            bot.quantities[key] += 1
-            self._record_stock_bot_trade({"action": "trade", "bought": {label: 1}, "money": bot.money})
-        elif odds["fall"] > odds["rise"] and bot.quantities[key]:
-            bot.money += price
-            bot.quantities[key] -= 1
-            self._record_stock_bot_trade({"action": "trade", "sold": {label: 1}, "sold_value": {label: price}, "money": bot.money})
-
     def _run_stock_bot_turn(self):
         if not self.stock_bot_enabled:
             return False
@@ -1916,8 +1898,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         final_bot_day = self.Day >= self.LastTurn - 1
         if final_bot_day:
             decision = self.stock_bot.sell_all(self._current_prices())
-        elif getattr(self, "morse_telegram", False):
-            return False
         elif self.stock_bot_type == "advanced":
             decision = self.stock_bot.trade(
                 self._current_prices(),
@@ -2409,6 +2389,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.hand_draw_anim = []
         self.market_clear_animations = []
         self.bankruptcy_animations = {}
+        self.bankruptcy_sequence_queue = []
         self.parity_animation = None
         self.turn_bonus_queue = []
         self.turn_bonus_animation = None
@@ -3690,16 +3671,16 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
                 protected.add(market)
         return protected
 
-    def _protect_blue_chip_prices(self, previous_prices, proposed_prices):
+    def _protect_blue_chip_prices(self, previous_prices, proposed_prices, *, deferred_put_markets=None):
         """Keep protected markets unchanged when an effect proposes a lower price."""
         prices = protect_market_prices(
             previous_prices,
             proposed_prices,
             self._get_blue_chip_markets(),
         )
-        return self._protect_put_prices(previous_prices, prices)
+        return self._protect_put_prices(previous_prices, prices, deferred_put_markets=deferred_put_markets)
 
-    def _protect_put_prices(self, previous_prices, proposed_prices, source='after Blue Chips'):
+    def _protect_put_prices(self, previous_prices, proposed_prices, source='after Blue Chips', *, deferred_put_markets=None):
         prices = list(proposed_prices)
         owned = self._price_support_markets()
         charges = game_state.get_protective_put_charges()
@@ -3708,7 +3689,10 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             if market in owned and prices[market] < previous and game_state.consume_protective_put():
                 blocked.append('ABC'[market])
                 prices[market] = previous
-                self.protective_put_pending = getattr(self, "protective_put_pending", 0) + 1
+                if deferred_put_markets is None:
+                    self.protective_put_pending = getattr(self, "protective_put_pending", 0) + 1
+                else:
+                    deferred_put_markets.append(market)
         game_action("protective_put.check", source=source, day=getattr(self, "Day", None),
                     owned=["ABC"[i] for i in sorted(owned)], previous=previous_prices,
                     proposed=proposed_prices, final=prices, blocked=blocked,
@@ -4088,6 +4072,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
 
     def _store_frugality_for_next_round(self):
         """Card 209: preserve this round's unused turns after the card is spent."""
+        if getattr(self, "boss_block_card_turn_extensions", False):
+            return 0
         if not self._has_active_silver_card(209):
             return 0
         try:
@@ -5747,7 +5733,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             or bool(self.side_card_jump_animations)
             or bool(self.lifecycle_card_jump_animations)
             or bool(self.market_clear_animations)
-            or bool(getattr(self, "bankruptcy_animations", {}))
+            or bankruptcy_animation.is_active(self)
             or bool(getattr(self, "parity_animation", None))
             or bool(getattr(self, "turn_bonus_animation", None))
             or bool(getattr(self, "turn_bonus_queue", None))
@@ -5824,12 +5810,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
     def _try_start_waterloo_preview(self):
         if getattr(self, "waterloo_preview_movements", None) is not None:
             return False
-
-        if game_state.morse_forecast and self.Day == 1:
-            self.waterloo_preview_movements = list(self.update_stock_prices() or [])
-            self._reset_boss_turn_timer()
-            self._save_active_game()
-            return True
 
         waterloo_slots = []
         for slot, card_id in enumerate(self._active_lifecycle_cards()):
@@ -6174,7 +6154,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
                 if self.win_lose_state is None:
                     self._start_lifecycle_turn_reminder()
                     self._roll_shareholder_market_shutdown()
-                    self._trade_morse_telegram()
             else:
                 print(f"ERROR: Day==LastTurn but game didn't end! Forcing end.")
                 if self.Money >= self.Goal and self._can_win_against_current_boss():
@@ -6582,7 +6561,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             or bool(self.side_card_jump_animations)
             or bool(self.lifecycle_card_jump_animations)
             or bool(self.market_clear_animations)
-            or bool(getattr(self, "bankruptcy_animations", {}))
+            or bankruptcy_animation.is_active(self)
             or bool(getattr(self, "parity_animation", None))
             or bool(getattr(self, "turn_bonus_animation", None))
             or bool(getattr(self, "turn_bonus_queue", None))
@@ -6764,7 +6743,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             123: self._apply_parity_effect_if_needed,
             125: self._apply_breakout_effect_if_needed,
         }
-        if getattr(self, "bankruptcy_animations", {}) or getattr(self, "parity_animation", None):
+        if bankruptcy_animation.is_active(self) or getattr(self, "parity_animation", None):
             return False
         applied = False
         next_slot = getattr(self, "_red_price_next_slot", 0)
@@ -6783,7 +6762,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             if getattr(self, "win_lose_state", None) is not None:
                 self._red_price_next_slot = 0
                 return applied
-            if getattr(self, "bankruptcy_animations", {}) or getattr(self, "parity_animation", None):
+            if bankruptcy_animation.is_active(self) or getattr(self, "parity_animation", None):
                 self._red_price_next_slot = slot + 1
                 return applied
         self._red_price_next_slot = 0
@@ -6999,9 +6978,11 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             previous_prices = (self.Aprice, self.BPrice, self.CPrice)
             previous_a_price = previous_prices[0]
             previous_c_price = previous_prices[2]
+            protected_markets = []
             protected_prices = self._protect_blue_chip_prices(
                 previous_prices,
                 (2, 2, 2),
+                deferred_put_markets=protected_markets,
             )
             self._apply_stop_loss_before_collapse(previous_prices, protected_prices)
             self.Aprice, self.BPrice, self.CPrice = protected_prices
@@ -7009,12 +6990,14 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             self._record_rebate_a_fall(previous_a_price, self.Aprice, "Market Crash")
             self._record_c_price_fall(previous_c_price, self.CPrice, "Market Crash")
             self._record_short_seller_falls(previous_prices, "Market Crash")
-            if changed:
+            if changed or protected_markets:
                 prices = (self.Aprice, self.BPrice, self.CPrice)
-                bankruptcy_animation.start_sequence(
-                    self, [market for market in range(3)
-                           if prices[market] != previous_prices[market]],
-                )
+                fallen_markets = [market for market in range(3)
+                                 if prices[market] != previous_prices[market]]
+                if protected_markets:
+                    bankruptcy_animation.start_protected_sequence(self, fallen_markets, protected_markets)
+                else:
+                    bankruptcy_animation.start_sequence(self, fallen_markets)
                 self._start_card_jump_animation(self.side_card_jump_animations, slot)
                 applied = True
         print(
@@ -7837,8 +7820,13 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         pygame.draw.rect(surface, (244, 235, 211, 248), surface.get_rect(), border_radius=7)
         pygame.draw.rect(surface, PAPER_COLOR, surface.get_rect(), 3, border_radius=7)
 
+        title_text = (
+            "Прогноз рыночного броска"
+            if game_state.little_forecast and self.Day == 1
+            else "Waterloo: прогноз рыночного броска"
+        )
         title = self.disclosure_tooltip_title_font.render(
-            _tr("Waterloo: прогноз рыночного броска"),
+            _tr(title_text),
             True,
             PAPER_COLOR,
         )
@@ -7968,6 +7956,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self._draw_gameplay_controls()
         for market, x, y in self._probability_panel_positions:
             self._draw_market_probability_debug(market, x, y)
+        self._draw_waterloo_forecast()
         self._draw_gameplay_overlays()
 
     def _draw_gameplay_table(self):
@@ -8733,7 +8722,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
 
         self._draw_deck_toggle()
         self._draw_current_boss_marker()
-        self._draw_waterloo_forecast()
 
     def _draw_gameplay_overlays(self):
         if self._has_result_report():
@@ -8898,6 +8886,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             self.dragged_card_pos = self.mouse_pos()
 
         bankruptcy_animation.update(self)
+        if self._is_protective_put_animating():
+            return
         self._update_probability_drop_sound()
         parity_animation.update(self)
         self._update_turn_bonus_animation()

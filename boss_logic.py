@@ -110,18 +110,24 @@ LEVEL_BOSS_ROUNDS = {
 # -------------------------------
 # Level 3 dynamic boss roster
 # -------------------------------
-def _generate_level3_boss_roster(bosses_required: int, *, level=3, rng=random):
-    """Level 3: pick N distinct bosses from the level-3 pool, shuffled, with no player choice."""
+def _level3_boss_pool(level):
     candidates = [
         "2_AdamSmith.png",
         "3_RobertFulton.png",
         "4_NicolasApper.png",
         "5_SamuelSlater.png",
         "6_Arkwright.png",
+        "18_Morse.png",
         "16_Whitney.png",
     ]
     if level >= 4:
         candidates.append("20_Little.png")
+    return candidates
+
+
+def _generate_level3_boss_roster(bosses_required: int, *, level=3, rng=random):
+    """Pick distinct bosses for levels 3 and 4, with no player choice."""
+    candidates = _level3_boss_pool(level)
     rng.shuffle(candidates)
     try:
         n = int(bosses_required or 0)
@@ -136,16 +142,7 @@ def _ensure_level3_roster(bp_state: dict, bosses_required: int, *, level=3, rng=
     """Ensure bp_state has a stable roster for the current Level 3 run (and matches bosses_required)."""
     roster = bp_state.get("roster")
     expected_len = max(1, int(bosses_required or 1))
-    level3_pool = {
-        "2_AdamSmith.png",
-        "3_RobertFulton.png",
-        "4_NicolasApper.png",
-        "5_SamuelSlater.png",
-        "6_Arkwright.png",
-        "16_Whitney.png",
-    }
-    if level >= 4:
-        level3_pool.add("20_Little.png")
+    level3_pool = set(_level3_boss_pool(level))
     if isinstance(roster, list) and len(roster) == expected_len:
         roster_bosses = [step[0] for step in roster if isinstance(step, list) and len(step) == 1]
         if (
@@ -442,8 +439,8 @@ def apply_boss_reward(reward_string, gameplay_instance):
         if normalized_reward == "firstturnwaterloo":
             game_state.little_forecast = True
             return
-        if normalized_reward == "openingforecast":
-            game_state.morse_forecast = True
+        if normalized_reward == "morseshopdiscount":
+            game_state.morse_shop_discount_active = True
             return
         if normalized_reward == "dropplus4":
             game_state.rothschild_drop_bonus += 4
@@ -739,8 +736,17 @@ def apply_boss_functionality(func_string, gameplay_instance):
         if normalized_func == "rotateholdings":
             gameplay_instance.little_rotation = True
             return
-        if normalized_func == "morsetelegram":
-            gameplay_instance.morse_telegram = True
+        if normalized_func == "morseshareholder":
+            if getattr(gameplay_instance, "_initial_saved_state", None) is None:
+                level = gameplay_instance.level_number
+                stage = gameplay_instance.defeated_count
+                round_id = "boss" if gameplay_instance.is_boss_fight else gameplay_instance.round_num
+                if round_id not in (1, 2, 3, "boss"):
+                    return
+                key = f"{level}:{stage}:{round_id}"
+                if key not in game_state.morse_shareholder_rounds:
+                    game_state.earned_reward_cards.setdefault(level, []).append(100)
+                    game_state.morse_shareholder_rounds.add(key)
             return
         if normalized_func == "blockdropcards":
             gameplay_instance.boss_blocks_drop = True

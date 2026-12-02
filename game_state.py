@@ -124,7 +124,8 @@ price_cut_assistance_shown_levels = set()
 price_cut_assistance_milestones = {}
 disclosure_rounds_remaining = 0
 little_forecast = False
-morse_forecast = False
+morse_shop_discount_active = False
+morse_shareholder_rounds = set()
 whitney_disclosure_active = False
 active_price_support_rounds = []
 protective_put_charges = 0
@@ -210,6 +211,7 @@ BANK_INTEREST_STEP = 0.5
 BANK_MIN_INTEREST_BASE = 2.5
 INVESTMENT_SECTION_COST = 3
 BILL_OF_EXCHANGE_DISCOUNT_PERCENT = 25
+MORSE_SHOP_DISCOUNT_PERCENT = 20
 DEAL_FLOW_BONUS_PERCENT = 10
 DEAL_FLOW_RARE_CHANCE_MAX = 20
 SHOP_PRICE_STEP = 0.5
@@ -874,7 +876,9 @@ def buy_bill_of_exchange_offer():
 
 
 def get_permanent_shop_discount_percent():
-    return BILL_OF_EXCHANGE_DISCOUNT_PERCENT if bill_of_exchange_offer_bought else 0
+    bill_discount = BILL_OF_EXCHANGE_DISCOUNT_PERCENT if bill_of_exchange_offer_bought else 0
+    morse_discount = MORSE_SHOP_DISCOUNT_PERCENT if morse_shop_discount_active else 0
+    return bill_discount + morse_discount
 
 
 def _contains_card(cards, target_card_id):
@@ -1484,10 +1488,8 @@ def is_price_cut_offer_available(level_number):
 
 
 def is_price_cut_random_offer_available(level_number):
-    return (
-        is_price_cut_offer_available(level_number)
-        and int(level_number) in price_cut_assistance_shown_levels
-    )
+    """PriceCut is offered only by the loss-milestone assistance system."""
+    return False
 
 
 def get_price_cut_assistance_milestone(losses):
@@ -1685,8 +1687,6 @@ def advance_disclosure_round():
 def clear_disclosure():
     global little_forecast
     little_forecast = False
-    global morse_forecast
-    morse_forecast = False
     global disclosure_rounds_remaining, whitney_disclosure_active
     whitney_disclosure_active = False
     if get_disclosure_rounds_remaining():
@@ -2159,6 +2159,9 @@ def new_boss_progress_state():
 
 def reset_run_bonuses():
     """Reset temporary bonus values and their purchase flags together."""
+    global morse_shop_discount_active
+    morse_shop_discount_active = False
+    morse_shareholder_rounds.clear()
     global opportunity_bought
     global global_dobor, global_start_money_bonus, global_last_turn_bonus
     global global_hand_bonus, global_start_c_shares_bonus, profit_reward_bonus
@@ -3118,7 +3121,7 @@ def get_discounted_shop_price(base_cost, temporary_discount_percent=0):
         cost = 0.0
     discount = get_effective_shop_discount_percent(temporary_discount_percent)
     discounted_cost = cost * (100 - discount) / 100
-    if bill_of_exchange_offer_bought:
+    if get_permanent_shop_discount_percent():
         discounted_cost = round_shop_price_to_step(discounted_cost)
     return discounted_cost
 
@@ -3648,8 +3651,6 @@ def build_shop_special_offer_pool(
         rolled.append("underwriter")
     if bailout_hit:
         rolled.append("bailout")
-    if is_price_cut_random_offer_available(level) and random.randint(1, 100) <= get_shop_special_offer_chance(20):
-        rolled.append("price_cut")
     if bank_hit:
         rolled.append("bank")
     if long_hit:

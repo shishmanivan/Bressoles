@@ -361,6 +361,8 @@ def windfall_tooltip_description():
 class SilverBlackPage(AdaptivePage):
     """Intermediate card-selection screen before a round starts."""
 
+    TURN_EXTENSION_CARDS = frozenset({202, 203, 207, 209, 301, 402})
+
     def __init__(
         self,
         screen,
@@ -376,6 +378,7 @@ class SilverBlackPage(AdaptivePage):
         lang_dict=None,
         profile_slot=None,
         difficulty=None,
+        block_card_turn_extensions=False,
     ):
         self.init_viewport(screen)
         self.profile_slot = profile_slot
@@ -386,6 +389,7 @@ class SilverBlackPage(AdaptivePage):
         self.black_cards = list(black_cards or [])[:CARD_ROW_SLOTS]
         self.gold_cards = list(gold_cards or [])[:CARD_ROW_SLOTS]
         self.is_boss_fight = bool(is_boss_fight)
+        self.block_card_turn_extensions = block_card_turn_extensions
         self.round_number = round_number
         self.difficulty = difficulty
         self.lang = lang_dict or {}
@@ -495,6 +499,8 @@ class SilverBlackPage(AdaptivePage):
         try:
             target = int(target)
         except (TypeError, ValueError):
+            return None
+        if self._is_card_disabled(target):
             return None
         for index, card_id in enumerate(inventory_cards):
             if index in used_indices:
@@ -757,7 +763,7 @@ class SilverBlackPage(AdaptivePage):
                 self.round_number,
                 self.is_boss_fight,
             )
-        return False
+        return self._is_turn_extension_blocked(normalized)
 
     def _draw_tint(self, rect, color):
         key = (rect.size, tuple(color))
@@ -775,9 +781,13 @@ class SilverBlackPage(AdaptivePage):
 
     def _is_card_disabled(self, card_id):
         try:
-            return self.is_boss_fight and int(card_id) in {211, 220}
+            normalized = int(card_id)
         except (TypeError, ValueError):
             return False
+        return self._is_turn_extension_blocked(normalized) or (self.is_boss_fight and normalized in {211, 220})
+
+    def _is_turn_extension_blocked(self, card_id):
+        return getattr(self, "block_card_turn_extensions", False) and card_id in self.TURN_EXTENSION_CARDS
 
     def _draw_disabled_card(self, rect):
         self._draw_tint(rect, (45, 38, 35, 165))
@@ -857,7 +867,9 @@ class SilverBlackPage(AdaptivePage):
                     f"{description} Текущий бонус карты: "
                     f"+{bonus}%."
                 )
-            if self._is_card_disabled(normalized):
+            if self._is_turn_extension_blocked(normalized):
+                description = f"Босс запрещает продлевать раунд картами. {description}"
+            elif self._is_card_disabled(normalized):
                 description = f"НЕДОСТУПНО ПЕРЕД БОССОМ. {description}"
             return title, description
 

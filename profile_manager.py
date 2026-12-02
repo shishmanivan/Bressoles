@@ -457,7 +457,8 @@ def _empty_progress():
         "price_cut_assistance_milestones": {},
         "disclosure_rounds_remaining": 0,
         "little_forecast": False,
-        "morse_forecast": False,
+        "morse_shop_discount_active": False,
+        "morse_shareholder_rounds": [],
         "whitney_disclosure_active": False,
         "active_price_support_rounds": [],
         "protective_put_charges": 0,
@@ -1092,7 +1093,11 @@ def apply_profile_to_game_state(profile_or_slot):
     except (TypeError, ValueError):
         game_state.disclosure_rounds_remaining = 0
     game_state.little_forecast = bool(progress.get("little_forecast", False))
-    game_state.morse_forecast = bool(progress.get("morse_forecast", False))
+    game_state.morse_shop_discount_active = bool(
+        progress.get("morse_shop_discount_active",
+                     progress.get("morse_c_probability_bonus", progress.get("morse_forecast", False)))
+    )
+    game_state.morse_shareholder_rounds = set(progress.get("morse_shareholder_rounds") or [])
     game_state.whitney_disclosure_active = bool(progress.get("whitney_disclosure_active", False))
     game_state.active_price_support_rounds = [
         min(5, value) for value in _restore_int_list(progress.get("active_price_support_rounds") or []) if value > 0
@@ -1399,7 +1404,8 @@ def _capture_progress():
         "price_cut_assistance_milestones": dict(game_state.price_cut_assistance_milestones),
         "disclosure_rounds_remaining": game_state.get_disclosure_rounds_remaining(),
         "little_forecast": game_state.little_forecast,
-        "morse_forecast": game_state.morse_forecast,
+        "morse_shop_discount_active": game_state.morse_shop_discount_active,
+        "morse_shareholder_rounds": sorted(game_state.morse_shareholder_rounds),
         "whitney_disclosure_active": bool(game_state.whitney_disclosure_active),
         "active_price_support_rounds": game_state.get_active_price_support_rounds(),
         "protective_put_charges": game_state.get_protective_put_charges(),

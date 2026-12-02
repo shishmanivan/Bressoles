@@ -139,15 +139,15 @@ class PriceCutTests(unittest.TestCase):
             self.assertEqual(get_level_run_losses(4, path), 9)
             self.assertEqual(get_level_run_losses(6, path), 0)
 
-    def test_level_limits_and_twenty_percent_pool_chance(self):
+    def test_random_pool_and_screening_exclude_price_cut_on_all_levels(self):
         game_state.price_cut_assistance_shown_levels = set(range(1, 7))
         self.assertEqual(game_state.get_shop_special_cost("price_cut", 1), 5)
         for level in range(1, 9):
-            for roll in (20, 21):
+            for roll in (1, 20, 21):
                 with mock.patch.object(game_state.random, "randint", return_value=roll):
                     pool = game_state.build_shop_special_offer_pool(level, max_offers=100)
-                self.assertEqual("price_cut" in pool, level <= 5 and roll <= 20)
-            self.assertEqual("price_cut" in game_state._available_screening_offer_ids(level), level <= 5)
+                self.assertNotIn("price_cut", pool)
+            self.assertNotIn("price_cut", game_state._available_screening_offer_ids(level))
         self.assertFalse(game_state.buy_price_cut(6))
         self.assertFalse(game_state.buy_price_cut(7))
 
@@ -172,7 +172,7 @@ class PriceCutTests(unittest.TestCase):
             self.assertNotIn("price_cut", game_state._available_screening_offer_ids(level))
             self.assertEqual(game_state.apply_price_cut_goal_modifier(100, level), 96)
 
-    def test_random_pool_unlocks_only_after_affordable_guaranteed_display(self):
+    def test_guaranteed_display_does_not_unlock_random_pool_after_reload(self):
         page = self.assistance_shop(losses=0, balance=5)
         for losses in range(4):
             page.level_run_losses = losses
@@ -196,8 +196,8 @@ class PriceCutTests(unittest.TestCase):
         for level in range(1, 7):
             with mock.patch.object(game_state.random, "randint", return_value=1):
                 pool = game_state.build_shop_special_offer_pool(level, max_offers=100)
-            self.assertEqual("price_cut" in pool, level == 5)
-            self.assertEqual("price_cut" in game_state._available_screening_offer_ids(level), level == 5)
+            self.assertNotIn("price_cut", pool)
+            self.assertNotIn("price_cut", game_state._available_screening_offer_ids(level))
 
     def test_reductions_stack_only_for_purchased_level_and_survive_runs(self):
         self.assertTrue(game_state.buy_price_cut(5))

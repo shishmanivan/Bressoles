@@ -784,6 +784,14 @@
     "FR": "Manche contre l’adversaire"
   },
   {
+    "Source": "Прогноз рыночного броска",
+    "RU": "Прогноз рыночного броска",
+    "ENG": "Market forecast",
+    "DE": "Vorschau der Marktbewegung",
+    "HU": "Piaci előrejelzés",
+    "FR": "Prévisions du marché"
+  },
+  {
     "Source": "Waterloo: прогноз рыночного броска",
     "RU": "Waterloo: прогноз рыночного броска",
     "ENG": "Waterloo: market forecast",
@@ -3046,6 +3054,14 @@
     "DE": "Wähle Karten für deine Starthand: {v0} / {v1}",
     "HU": "Válassz kártyákat a kezdő kezedbe: {v0} / {v1}",
     "FR": "Choisissez vos cartes de départ : {v0} / {v1}"
+  },
+  {
+    "Source": "Босс запрещает продлевать раунд картами. {v0}",
+    "RU": "Босс запрещает продлевать раунд картами. {v0}",
+    "ENG": "The boss prevents cards from extending the round. {v0}",
+    "DE": "Der Boss verhindert, dass Karten die Runde verlängern. {v0}",
+    "HU": "A főnök megakadályozza, hogy a kártyák meghosszabbítsák a fordulót. {v0}",
+    "FR": "L’adversaire empêche les cartes de prolonger la manche. {v0}"
   },
   {
     "Source": "НЕДОСТУПНО ПЕРЕД БОССОМ. {v0}",
