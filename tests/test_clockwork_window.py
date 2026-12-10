@@ -45,7 +45,7 @@ class ClockworkTests(unittest.TestCase):
                 page._clockwork_window.accepts_close.assert_not_called()
                 with patch('clockwork_window.draw_button') as button:
                     page._draw_clockwork_overlay()
-                    button.assert_called_once_with(page.screen)
+                    button.assert_not_called()
                     page._clockwork_window.draw.assert_not_called()
 
     def test_36_gears_tick_then_rest(self):

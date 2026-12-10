@@ -8,6 +8,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame
 
+from round_page import RoundPage
 from boss_page import BossPage
 from gameplay_page import GameplayPage
 from gameplay_pause import build_pause_menu_layout, get_pause_menu_action
@@ -19,7 +20,7 @@ class PauseMenuLayoutTests(unittest.TestCase):
         panel = layout["panel"]
         buttons = list(layout["buttons"].values())
 
-        self.assertEqual(list(layout["buttons"]), ["continue", "save_exit", "restart"])
+        self.assertEqual(list(layout["buttons"]), ["continue", "settings", "save_exit", "restart"])
         self.assertTrue(all(panel.contains(rect) for rect in buttons))
         self.assertTrue(all(not first.colliderect(second) for first, second in zip(buttons, buttons[1:])))
         for action, rect in layout["buttons"].items():
@@ -39,6 +40,13 @@ class PauseMenuActionTests(unittest.TestCase):
         self.page._save_active_game = mock.Mock()
         self.page._record_stats_result = mock.Mock()
 
+    def test_settings_returns_to_the_same_paused_round(self):
+        self.page.open_pause_settings = mock.Mock(return_value=None)
+        self.assertIsNone(self.page._handle_pause_menu_action("settings"))
+        self.page.open_pause_settings.assert_called_once_with(self.page)
+        self.assertTrue(self.page.pause_menu_active)
+        self.page._save_active_game.assert_not_called()
+
     def test_save_and_exit_persists_current_state(self):
         result = self.page._handle_pause_menu_action("save_exit")
 
@@ -55,6 +63,18 @@ class PauseMenuActionTests(unittest.TestCase):
         self.assertEqual(result, "restart_level")
         self.page._record_stats_result.assert_called_once_with(False)
         self.assertFalse(self.page.pause_menu_active)
+
+
+class RoundPagePauseMenuTests(unittest.TestCase):
+    def test_escape_cancels_pending_selection_and_resume_stays_on_map(self):
+        page = RoundPage.__new__(RoundPage)
+        page._pending_round_press = ("e", 1, 100, None)
+        page.events = mock.Mock(return_value=[pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE)])
+        self.assertIsNone(page.handle_input())
+        self.assertTrue(page.pause_menu_active)
+        self.assertIsNone(page._pending_round_press)
+        self.assertIsNone(page.handle_input())
+        self.assertFalse(page.pause_menu_active)
 
 
 class BossPagePauseMenuTests(unittest.TestCase):

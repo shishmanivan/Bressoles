@@ -173,11 +173,36 @@ def _run_game(session):
             save_progress_if_needed(test_mode)
         return retained
 
+    def open_settings(page=None):
+        nonlocal screen
+        settings_page = SettingsPage(
+            screen,
+            background,
+            font_path,
+            Lang,
+            music_volume=menu_music.volume,
+            on_volume_change=menu_music.set_volume,
+            in_game=page is not None,
+        )
+        settings_result, _ = run_page(settings_page)
+        screen = settings_page.screen
+        if page is not None:
+            page.viewport = screen
+            if settings_result == "quit":
+                pygame.quit()
+                sys.exit()
+            return None
+        return settings_result
+
+    def run_pausable_page(page):
+        page.open_pause_settings = open_settings
+        return run_page(page)
+
     def run_gameplay(gameplay_page):
         boss_number = get_boss_number_from_filename(getattr(gameplay_page, "boss_filename", None))
         menu_music.play_round(boss_number)
         try:
-            return run_page(gameplay_page)
+            return run_pausable_page(gameplay_page)
         finally:
             menu_music.return_to_menu()
 
@@ -207,7 +232,13 @@ def _run_game(session):
             bosses_required=bosses_required,
             rounds_remaining=rounds_remaining,
         )
-        run_page(shop_page)
+        shop_result = run_pausable_page(shop_page)
+        if shop_result == "main_menu":
+            save_progress_if_needed(test_mode)
+            return shop_result
+        if shop_result == "restart_level":
+            restart_between_rounds(level, test_mode)
+            return shop_result
         game_state.update_bank_interest_base()
         if not test_mode:
             level_boss_state.pop("shop_visit", None)
@@ -236,7 +267,7 @@ def _run_game(session):
         elif show_shop:
             save_progress_if_needed(test_mode)
         if show_shop:
-            open_shop(level_number, visit, test_mode)
+            return open_shop(level_number, visit, test_mode)
         else:
             game_state.clear_pending_shop_discount()
 
@@ -424,7 +455,7 @@ def _run_game(session):
             if selected_slot and not test_mode:
                 # Preserve the live page's save before awarding the payout.
                 profile_manager.save_progress_from_game_state(selected_slot)
-        award_napoleondors_and_open_shop(
+        return award_napoleondors_and_open_shop(
             level_number,
             get_round_victory_napoleondor_amount(
                 level_number,
@@ -443,10 +474,10 @@ def _run_game(session):
             return "ok", {}
         boss_number = get_boss_number_from_filename(boss_filename)
         boss_entry = load_boss_rewards().get(boss_number, {}) if boss_number is not None else {}
-        block_card_turn_extensions = any(
-            effect.kind == "block_card_turn_extensions"
+        boss_effects = {
+            effect.kind
             for effect in parse_boss_functionality_spec(boss_entry.get("Functionalities"))
-        )
+        }
         silver_page = SilverBlackPage(
             screen,
             font_path,
@@ -461,7 +492,8 @@ def _run_game(session):
             round_number=round_number,
             difficulty=difficulty,
             lang_dict=Lang,
-            block_card_turn_extensions=block_card_turn_extensions,
+            block_card_turn_extensions="block_card_turn_extensions" in boss_effects,
+            lifecycle_slot_penalty=int("lifecycle_slot_minus1" in boss_effects),
         )
         silver_result = run_page(silver_page)
         if silver_result == "back":
@@ -542,6 +574,11 @@ def _run_game(session):
             boss_number=boss_number,
         )
 
+    def restart_between_rounds(level, test_mode):
+        reset_level_attempt(level)
+        if selected_slot and not test_mode:
+            profile_manager.clear_active_game(selected_slot)
+
     def restart_level_from_pause(
         level_number,
         bp_state,
@@ -605,16 +642,7 @@ def _run_game(session):
             continue
 
         if result == "options":
-            settings_page = SettingsPage(
-                screen,
-                background,
-                font_path,
-                Lang,
-                music_volume=menu_music.volume,
-                on_volume_change=menu_music.set_volume,
-            )
-            settings_result, music_volume = run_page(settings_page)
-            screen = settings_page.screen
+            settings_result = open_settings()
             if settings_result == "quit":
                 result = "quit"
                 break
@@ -641,12 +669,20 @@ def _run_game(session):
                 configure_card_acquisition_stats(selected_slot, CARD_NAMES)
 
             if result == "start" and selected_slot:
+                shop_result = None
                 for level, state in game_state.boss_progress.items():
                     if state.get("shop_visit") is not None:
                         begin_game_log(level, selected_slot, False, resume=True)
-                        open_shop(level, state["shop_visit"])
+                        shop_result = open_shop(level, state["shop_visit"])
+                        if shop_result == "main_menu":
+                            break
                         pending_level_number = level
                         break
+                    if state.pop("resume_round_selection", False):
+                        pending_level_number = level
+                        break
+                if shop_result == "main_menu":
+                    continue
                 active_game = profile_manager.get_active_game(selected_slot)
                 if active_game:
                     active_context = dict(active_game.get("context") or {})
@@ -722,7 +758,7 @@ def _run_game(session):
                                 elif level == 6:
                                     game_state.unlock_level_seven()
                             else:
-                                award_napoleondors_and_open_shop(
+                                shop_result = award_napoleondors_and_open_shop(
                                     level,
                                     get_boss_victory_napoleondor_amount(
                                         level,
@@ -736,7 +772,7 @@ def _run_game(session):
                         elif resume_result == "round_select":
                             level = int(active_context.get("level_number", 1) or 1)
                             bp_state = game_state.boss_progress.setdefault(level, new_boss_progress_state())
-                            complete_regular_round(level, bp_state, active_context)
+                            shop_result = complete_regular_round(level, bp_state, active_context)
                             continue_resumed_level = True
                         elif resume_result == "level_select":
                             level = int(active_context.get("level_number", 1) or 1)
@@ -775,7 +811,7 @@ def _run_game(session):
                                 mark_level_run_result(bp_state, level, False)
                             reset_level_attempt(level)
                         profile_manager.clear_active_game(selected_slot)
-                        if continue_resumed_level:
+                        if continue_resumed_level and shop_result != "main_menu":
                             pending_level_number = level
                     continue
 
@@ -908,15 +944,12 @@ def _run_game(session):
                             get_bosses_required=get_bosses_required,
                             get_boss_number_from_filename=get_boss_number_from_filename,
                         )
-                        boss_result = run_page(boss_page)
+                        boss_result = run_pausable_page(boss_page)
 
                         if boss_result == "back":
                             break
                         if boss_result == "restart_level":
-                            reset_level_attempt(level_num)
-                            if selected_slot and not test_mode:
-                                profile_manager.clear_active_game(selected_slot)
-                                profile_manager.save_progress_from_game_state(selected_slot)
+                            restart_between_rounds(level_num, test_mode)
                             queued_level_number = level_num
                             result = "restart_level"
                             break
@@ -985,7 +1018,7 @@ def _run_game(session):
                         reward_token_random_red=REWARD_TOKEN_RANDOM_RED,
                         round_progress=saved_round_progress,
                     )
-                    round_result = run_page(round_page)
+                    round_result = run_pausable_page(round_page)
                     gameplay_result = None
 
                     # Round buttons (E/M/H)
@@ -1000,7 +1033,7 @@ def _run_game(session):
                             boss_filename=boss_filename,
                         )
                         if silver_status == "back":
-                            round_result = run_page(round_page)
+                            round_result = run_pausable_page(round_page)
                             continue
                         insurance_goal_debt = game_state.consume_insurance_goal_debt()
 
@@ -1030,9 +1063,9 @@ def _run_game(session):
                         if gameplay_result == "back":
                             if insurance_goal_debt:
                                 game_state.add_insurance_goal_debt(insurance_goal_debt)
-                            round_result = run_page(round_page)
+                            round_result = run_pausable_page(round_page)
                         elif gameplay_result == "round_select":
-                            complete_regular_round(
+                            shop_result = complete_regular_round(
                                 boss_level,
                                 bp_state,
                                 {
@@ -1043,7 +1076,12 @@ def _run_game(session):
                                 round_page=round_page,
                                 test_mode=test_mode,
                             )
-                            round_result = run_page(round_page)
+                            if shop_result in ("main_menu", "restart_level"):
+                                result = shop_result
+                                if result == "restart_level":
+                                    queued_level_number = boss_level
+                                break
+                            round_result = run_pausable_page(round_page)
                         elif gameplay_result == "level_select":
                             with statistics_transaction():
                                 mark_level_run_loss_stage(
@@ -1074,9 +1112,23 @@ def _run_game(session):
                             result = "main_menu"
                             break
                         else:
-                            round_result = run_page(round_page)
+                            round_result = run_pausable_page(round_page)
 
+                    if result in ("main_menu", "restart_level"):
+                        break
                     if gameplay_result in ("level_select", "restart_level", "main_menu"):
+                        break
+                    if round_result == "main_menu":
+                        save_round_page_progress(bp_state, round_page, bp_state["defeated"], boss_index, boss_filename)
+                        if selected_slot and not test_mode:
+                            bp_state["resume_round_selection"] = True
+                            profile_manager.clear_active_game(selected_slot)
+                        result = "main_menu"
+                        break
+                    if round_result == "restart_level":
+                        restart_between_rounds(boss_level, test_mode)
+                        queued_level_number = boss_level
+                        result = "restart_level"
                         break
                     if round_result == "back":
                         clear_current_boss(bp_state)
@@ -1096,7 +1148,6 @@ def _run_game(session):
                             boss_filename=boss_filename,
                         )
                         if silver_status == "back":
-                            round_result = run_page(round_page)
                             continue
                         # Pass defeated_count to determine if this is the final boss
                         gameplay_page = GameplayPage(
@@ -1172,12 +1223,17 @@ def _run_game(session):
                                     profile_manager.clear_active_game(selected_slot)
                                 break
 
-                            award_napoleondors_and_open_shop(
+                            shop_result = award_napoleondors_and_open_shop(
                                 boss_level,
                                 boss_reward_amount,
                                 test_mode=test_mode,
                                 clear_active_game=True,
                             )
+                            if shop_result in ("main_menu", "restart_level"):
+                                result = shop_result
+                                if result == "restart_level":
+                                    queued_level_number = boss_level
+                                break
 
                             if selected_slot and not test_mode:
                                 profile_manager.save_progress_from_game_state(selected_slot)

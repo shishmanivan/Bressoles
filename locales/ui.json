@@ -1,5 +1,21 @@
 [
   {
+    "Source": "Allowance",
+    "RU": "Allowance",
+    "ENG": "Allowance",
+    "DE": "Allowance",
+    "HU": "Allowance",
+    "FR": "Allowance"
+  },
+  {
+    "Source": "Увеличивает добор на одну карту.",
+    "RU": "Увеличивает добор на одну карту.",
+    "ENG": "Draw one extra card per turn.",
+    "DE": "Ziehe pro Zug eine zusätzliche Karte.",
+    "HU": "Körönként húzz egy további kártyát.",
+    "FR": "Piochez une carte supplémentaire par tour."
+  },
+  {
     "Source": "Amplification",
     "RU": "Amplification",
     "ENG": "Amplification",

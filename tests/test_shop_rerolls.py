@@ -94,6 +94,35 @@ class ShopRerollTests(unittest.TestCase):
             self.assertFalse(page._reroll_shop())
             generate.assert_not_called()
 
+    def test_free_shop_reward_ends_on_first_successful_reroll(self):
+        page = self.page()
+        page.discount_percent = 100
+        page.profile_slot = 1
+        page.visit = {"discount_percent": 100}
+        page.offers = [{"kind": "card", "card_id": 117, "cost": 0}]
+        page._price_cut_assistance_pending = False
+        game_state.shop_rerolls = 2
+
+        def paid_offer(*, discount_percent, **kwargs):
+            return [{"kind": "card", "card_id": 118,
+                     "cost": game_state.get_discounted_shop_price(4, discount_percent)}]
+
+        with (
+            patch.object(game_state, "get_permanent_shop_discount_percent", return_value=25),
+            patch.object(game_state, "generate_shop_offers", return_value=[]) as generate,
+            patch.object(profile_manager, "save_progress_from_game_state"),
+        ):
+            self.assertFalse(page._reroll_shop())
+            self.assertEqual(page.discount_percent, 100)
+            self.assertEqual(page.visit["discount_percent"], 100)
+            self.assertEqual(game_state.get_shop_rerolls(), 2)
+            generate.side_effect = paid_offer
+            for _ in range(2):
+                self.assertTrue(page._reroll_shop())
+                self.assertEqual(generate.call_args.kwargs["discount_percent"], 0)
+                self.assertEqual(page.visit["discount_percent"], 0)
+                self.assertEqual(page.visit["offers"][0]["cost"], 3)
+
     def test_reopening_during_diversification_and_after_reroll(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

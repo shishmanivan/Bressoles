@@ -139,7 +139,7 @@ from gameplay_price_helpers import (
     protect_market_prices,
     update_arrow_animation_entries,
 )
-from gameplay_pause import build_pause_menu_layout, draw_pause_menu, get_pause_menu_action
+from gameplay_pause import PauseMenuMixin
 from gameplay_tutorial import FIRST_HINT_ID, SELL_HINT_ID, SELL_HINT_TEXT, TutorialHint
 from gameplay_tutorial import FIVE_LOSSES_HINT_ID, FIVE_LOSSES_HINT_TEXT, record_level4_tutorial_result
 from gameplay_tutorial import SIXTH_LEVEL_LOSSES_HINT_ID, SIXTH_LEVEL_LOSSES_HINT_TEXT, record_level6_tutorial_result
@@ -243,7 +243,7 @@ DISCLOSURE_CARD_TOOLTIPS = {
 }
 
 
-class GameplayPage(NewspaperReportMixin, AdaptivePage):
+class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
     retain_gameplay_composition = True
 
     master_background_path = "GameplayPage/Master Background.png"
@@ -475,6 +475,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.boss_blocks_drop = False
         self.boss_limit_red_gain_drop_per_turn = False
         self.boss_block_card_turn_extensions = False
+        self.boss_lifecycle_slot_penalty = 0
         self.boss_market_slots_per_market = 3
         self.boss_round_napoleondor_multiplier = 1.0
         self.boss_burns_cash_end_turn = False
@@ -516,9 +517,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.disclosure_tooltip_title_font = pygame.font.Font(font_path, 27)
         self.disclosure_tooltip_text_font = pygame.font.Font(font_path, 22)
         self.boss_round_label_font = pygame.font.Font(font_path, 30)
-        self.pause_title_font = pygame.font.Font(font_path, 54)
-        self.pause_button_font = pygame.font.Font(font_path, 38)
-        self.pause_small_font = pygame.font.Font(font_path, 28)
+        self.init_pause_menu(font_path, self.lang_dict)
         self.pause_menu_active = False
         self.pause_menu_requested = False
         self.pause_restart_confirmation = False
@@ -553,6 +552,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.card_hover_sound = gameplay_assets.get("card_hover_sound")
         self.percent_reveal_sound = gameplay_assets.get("percent_reveal_sound")
         self.gain_sound = gameplay_assets.get("gain_sound")
+        self.red_card_jump_sound = gameplay_assets.get("red_card_jump_sound")
+        self.gold_card_jump_sound = gameplay_assets.get("gold_card_jump_sound")
         self.card_taking_sound = gameplay_assets.get("card_taking_sound")
         self.animation_width = gameplay_assets["animation_width"]
         self.animation_height = gameplay_assets["animation_height"]
@@ -1623,20 +1624,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             default = key
         return self.lang_dict.get(key, default)
 
-    def _pause_menu_texts(self):
-        return {
-            "title": self._get_text("PauseTitle", "Пауза"),
-            "continue": self._get_text("PauseContinue", "Продолжить"),
-            "save_exit": self._get_text("PauseSaveExit", "Сохранить и выйти"),
-            "restart": self._get_text("PauseRestartLevel", "Начать заново"),
-            "restart_confirm": self._get_text("PauseRestartConfirm", "Начать уровень заново?"),
-            "restart_warning": self._get_text(
-                "PauseRestartWarning",
-                "Прогресс текущей попытки будет потерян.",
-            ),
-            "cancel": self._get_text("PauseCancel", "Отмена"),
-        }
-
     def _can_open_pause_menu(self):
         return (
             self.win_lose_state is None
@@ -1657,53 +1644,12 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self.pause_restart_confirmation = False
 
     def _handle_pause_menu_action(self, action):
-        if action == "continue":
-            self._close_pause_menu()
-        elif action == "save_exit":
+        if action == "save_exit":
             self._save_active_game()
-            self._close_pause_menu()
-            return "main_menu"
-        elif action == "restart":
-            self.pause_restart_confirmation = True
-        elif action == "cancel":
-            self.pause_restart_confirmation = False
         elif action == "restart_confirm":
             self._finish_other_stats('lose', abandoned=True)
             self._record_stats_result(False)
-            self._close_pause_menu()
-            return "restart_level"
-        return None
-
-    def _handle_pause_menu_event(self, event):
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            if self.pause_restart_confirmation:
-                self.pause_restart_confirmation = False
-            else:
-                self._close_pause_menu()
-            return None
-        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            layout = build_pause_menu_layout(
-                self.screen.get_size(),
-                confirmation=self.pause_restart_confirmation,
-            )
-            action = get_pause_menu_action(layout, event.pos)
-            return self._handle_pause_menu_action(action)
-        return None
-
-    def _draw_pause_menu(self):
-        layout = build_pause_menu_layout(
-            self.screen.get_size(),
-            confirmation=self.pause_restart_confirmation,
-        )
-        draw_pause_menu(
-            self.screen,
-            layout,
-            self._pause_menu_texts(),
-            self.pause_title_font,
-            self.pause_button_font,
-            self.pause_small_font,
-            self.mouse_pos(),
-        )
+        return super()._handle_pause_menu_action(action)
 
     def _get_final_boss_reward_text(self):
         try:
@@ -2948,16 +2894,6 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
                     self._close_pause_menu()
                     return None
                 continue
-            from clockwork_window import BUTTON, ClockworkWindow
-            if (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
-                    and BUTTON.collidepoint(event.pos)
-                    and not self.tutorial_hint and not self.pause_menu_active
-                    and not self.deck_view_active
-                    and self._can_open_pause_menu()):
-                self._open_pause_menu()
-                self._clockwork_window = ClockworkWindow(self.frame, self.font_path)
-                return None
-
             if self._is_protective_put_animating():
                 rect = getattr(self, "protective_put_ok_rect", None)
                 if (
@@ -3463,6 +3399,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         retained = game_state.expire_flash_issue(
             self._normalize_active_lifecycle_card_order(self.active_lifecycle_card_order),
             silver_already_spent=self.active_silver_cards_spent,
+            slot_penalty=getattr(self, "boss_lifecycle_slot_penalty", 0),
         )
         if retained is None:
             return
@@ -3552,6 +3489,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             ordered.append({"kind": kind, "card_id": normalized_id})
             if isinstance(entry, dict) and entry.get("silver_only") and kind == "silver":
                 ordered[-1]["silver_only"] = True
+            if isinstance(entry, dict) and entry.get("gold_only") and kind == "gold":
+                ordered[-1]["gold_only"] = True
 
         if not ordered:
             for kind in ("silver", "black", "gold"):
@@ -4282,7 +4221,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             except (TypeError, ValueError):
                 is_rebate = False
             if is_rebate:
-                self._start_card_jump_animation(self.side_card_jump_animations, slot, delay_ms=jump_delay_ms)
+                self._start_card_jump_animation(self.side_card_jump_animations, slot, delay_ms=jump_delay_ms, play_sound=False)
 
         for slot, card_id in enumerate(self._active_lifecycle_cards()):
             try:
@@ -4290,7 +4229,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             except (TypeError, ValueError):
                 is_rebate = False
             if is_rebate:
-                self._start_card_jump_animation(self.lifecycle_card_jump_animations, slot, delay_ms=jump_delay_ms)
+                self._start_card_jump_animation(self.lifecycle_card_jump_animations, slot, delay_ms=jump_delay_ms, play_sound=False)
 
     def update_final_auto_liquidation_animation(self):
         anim = self.final_auto_liquidation_animation
@@ -6463,13 +6402,44 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         else:
             self._begin_effect_finalize_or_wait()
     
-    def _start_card_jump_animation(self, animation_map, key, delay_ms=0):
+    def _start_card_jump_animation(self, animation_map, key, delay_ms=0, play_sound=True):
         animation_map[key] = {
             'offset_y': 0.0,
             'velocity': -8.7,
             'start_time': pygame.time.get_ticks() + int(delay_ms or 0),
             'steps_applied': 0,
         }
+        if play_sound:
+            sound = self._card_jump_sound(animation_map, key)
+            if sound is not None:
+                if delay_ms:
+                    animation_map[key]['pending_sound'] = sound
+                else:
+                    sound.play()
+
+    def _card_jump_sound(self, animation_map, key):
+        """Fill silent red/gold effects without doubling their existing audio."""
+        if animation_map is getattr(self, 'lifecycle_card_jump_animations', None):
+            cards = self._active_lifecycle_cards()
+        elif animation_map is getattr(self, 'side_card_jump_animations', None):
+            cards = getattr(self, 'side_cards_top', [])
+        else:
+            # Market price cards already use Gain or the price animation sound.
+            for market, jumps in getattr(self, 'card_jump_animations', {}).items():
+                if (animation_map is jumps
+                        and getattr(self, 'market_cards', {}).get(market, {}).get(key) == 100):
+                    return getattr(self, 'red_card_jump_sound', None)
+            return None
+        if not 0 <= key < len(cards) or cards[key] is None:
+            return None
+        card_id = int(cards[key])
+        if animation_map is getattr(self, 'side_card_jump_animations', None):
+            if card_id not in (113, 114, 115, 117):  # Bankruptcy crowd.
+                return getattr(self, 'red_card_jump_sound', None)
+        elif 400 <= card_id < 500:
+            if card_id not in (405, 409, 411, 412, 415, 420, 432):  # Typewriter price effects.
+                return getattr(self, 'gold_card_jump_sound', None)
+        return None
 
     def _start_lifecycle_card_scale_animation(self, slot, now=None):
         if not hasattr(self, "lifecycle_card_scale_animations"):
@@ -6537,6 +6507,10 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             start_time = int(anim.get('start_time', now))
             if now < start_time:
                 continue
+
+            sound = anim.pop('pending_sound', None)
+            if sound is not None:
+                sound.play()
 
             target_steps = int((now - start_time) * FPS / 1000) + 1
             steps_due = max(0, target_steps - int(anim.get('steps_applied', 0)))
@@ -6833,7 +6807,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         gold_forward_count = self._count_active_silver_card(402)
 
         forward_slots = tuple(slot for slot, card in enumerate(self._active_lifecycle_cards())
-                              if card in (207, 402))
+                              if card == 207)
         if has_silver_forward:
             self.forward_trading_shareholder_count += shareholder_count
             pairs = self.forward_trading_shareholder_count // 2
@@ -7339,13 +7313,15 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             self.pending_draws = 0
             return
 
+        draw_count = self.Dobor + (getattr(self, "active_gold_cards", None) or []).count(448)
+
         # 1) Подготовка данных о текущем расположении слотов руки
         if not self.bottom_frame:
             # Без нижней рамки корректно анимировать не получится — просто применяем мгновенно
             existing_cards = [card for card in self.hand_cards if card is not None][: self.hand]
             self.hand_cards = existing_cards + [None] * (self.hand - len(existing_cards))
 
-            self._start_hand_draw_animation(self.Dobor)
+            self._start_hand_draw_animation(draw_count)
             self.pending_draws = 0
             return
 
@@ -7388,7 +7364,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         # 4) Считаем, сколько карт нужно добрать после компактации - всегда добраем, если есть свободные слоты и карты в колоде
         free_slots_after = self.hand - len(existing)
         max_draw_by_slots = free_slots_after
-        draw_limit = min(self.Dobor, len(self.deck), max_draw_by_slots) if free_slots_after > 0 and len(self.deck) > 0 else 0
+        draw_limit = min(draw_count, len(self.deck), max_draw_by_slots) if free_slots_after > 0 and len(self.deck) > 0 else 0
 
         if not moves:
             # Ничего не двигается — применяем целевой порядок и запускаем анимацию добора
@@ -7538,7 +7514,10 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
 
         if normalized == 420:
             title, description = FIELD_CARD_TOOLTIPS[normalized]
-            detail = f"Сейчас {self._get_advance_chance()}%"
+            chance = self._get_advance_chance()
+            if chance == GOLD_ADVANCE_BASE_CHANCE:
+                return title, description
+            detail = f"Сейчас {chance}%"
             return title, f"{description} {detail}"
         if normalized == 410:
             title, description = FIELD_CARD_TOOLTIPS[normalized]
@@ -7984,6 +7963,11 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
             market_layout = compute_market_frames_layout(self.frame, SCREEN_WIDTH)
             frame_width = market_layout["frame_width"]
             frame_height = market_layout["frame_height"]
+            slot_penalty = getattr(self, "boss_lifecycle_slot_penalty", 0)
+            lifecycle_slots = game_state.get_total_lifecycle_slot_count(slot_penalty)
+            if slot_penalty:
+                # Keep the loadout visible when resuming rounds saved before this restriction.
+                lifecycle_slots = max(lifecycle_slots, len(self._active_lifecycle_cards()))
 
             side_ph = self.placeholder_side or self.placeholder_market
             right_panel_layout = compute_right_panel_layout(
@@ -7992,7 +7976,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
                 SCREEN_HEIGHT,
                 side_ph,
                 bottom_frame=self.bottom_frame,
-                bottom_slots=game_state.get_lifecycle_card_slot_limit() + game_state.get_silver_only_slot_count(),
+                bottom_slots=lifecycle_slots,
             )
             right_frame_x = right_panel_layout["x"]
             right_frame_w = right_panel_layout["width"]
@@ -8057,7 +8041,7 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
                 side_ph,
                 bottom_frame=self.bottom_frame,
                 desired_top_y=desired_top_y,
-                bottom_slots=game_state.get_lifecycle_card_slot_limit() + game_state.get_silver_only_slot_count(),
+                bottom_slots=lifecycle_slots,
             )
             right_top_y = right_panel_layout["top_y"]
             right_top_h = right_panel_layout["top_height"]
@@ -8748,12 +8732,8 @@ class GameplayPage(NewspaperReportMixin, AdaptivePage):
         self._draw_clockwork_overlay()
 
     def _draw_clockwork_overlay(self):
-        from clockwork_window import draw_button
         if self._has_result_report():
-            draw_button(self.screen)
             return
-        if not self.pause_menu_active and not self.deck_view_active and not self.tutorial_hint:
-            draw_button(self.screen)
         if getattr(self, "_clockwork_window", None) is not None:
             self._clockwork_window.draw(self.screen)
 

@@ -28,7 +28,7 @@ SELECTED = (181, 160, 128)
 
 class SettingsPage:
     def __init__(self, screen, background, font_path, lang_dict=None,
-                 music_volume=None, on_volume_change=None):
+                 music_volume=None, on_volume_change=None, in_game=False):
         self.screen = screen
         self.clock = pygame.time.Clock()
         self.menu_sound = load_card_hover_sound()
@@ -70,8 +70,9 @@ class SettingsPage:
             'music': self.slider_rect.inflate(12, 60),
             'sound': self.sound_slider_rect.inflate(12, 60),
             'info': self.info_rect, 'save': self.save_rect,
-            'test_mode': pygame.Rect(1290, 112, 300, 46),
         }
+        if not in_game:
+            self.controls['test_mode'] = pygame.Rect(1290, 112, 300, 46)
         self.focus = 'music'
         self.joke_dialog = None
         self.joke_views = {}
@@ -366,7 +367,8 @@ class SettingsPage:
         self.canvas.blit(self.art, (0, 0))
         self._text('Настройки', (625, 73, 435, 85), 62, True)
         self._text('Закрыть', self.back_rect, 28, True, ink_centered=True)
-        self._text('Тестовый режим', self.controls['test_mode'], 22, True)
+        if 'test_mode' in self.controls:
+            self._text('Тестовый режим', self.controls['test_mode'], 22, True)
         for text, rect in [('Видео', (105, 225, 425, 55)),
                            ('Звуки', (105, 552, 425, 55)),
                            ('Настройки игры', (638, 225, 420, 55)),

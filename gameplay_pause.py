@@ -14,7 +14,7 @@ SHADOW = (24, 20, 17, 175)
 def build_pause_menu_layout(screen_size, confirmation=False):
     screen_width, screen_height = screen_size
     panel_width = min(620, max(480, screen_width - 80))
-    panel_height = 500 if not confirmation else 440
+    panel_height = 550 if not confirmation else 440
     panel_height = min(panel_height, screen_height - 60)
     panel = pygame.Rect(
         (screen_width - panel_width) // 2,
@@ -30,7 +30,7 @@ def build_pause_menu_layout(screen_size, confirmation=False):
         actions = ("cancel", "restart_confirm")
         first_y = panel.top + 238
     else:
-        actions = ("continue", "save_exit", "restart")
+        actions = ("continue", "settings", "save_exit", "restart")
         first_y = panel.top + 145
 
     buttons = {
@@ -84,6 +84,7 @@ def draw_pause_menu(surface, layout, texts, title_font, button_font, small_font,
         _draw_centered_text(surface, small_font, warning, INK, panel.centerx, panel.top + 155)
 
     labels = {
+        "settings": texts["settings"],
         "continue": texts["continue"],
         "save_exit": texts["save_exit"],
         "restart": texts["restart"],
@@ -99,3 +100,80 @@ def draw_pause_menu(surface, layout, texts, title_font, button_font, small_font,
         label = button_font.render(_tr(labels[action]), True, INK)
         label_rect = label.get_rect(center=rect.center)
         surface.blit(label, label_rect)
+
+
+class PauseMenuMixin:
+    pause_menu_active = False
+    pause_restart_confirmation = False
+
+    def init_pause_menu(self, font_path, language, *, button_size=38, small_size=28):
+        self.pause_language = language
+        self.pause_title_font = pygame.font.Font(font_path, 54)
+        self.pause_button_font = pygame.font.Font(font_path, button_size)
+        self.pause_small_font = pygame.font.Font(font_path, small_size)
+
+    def _pause_menu_texts(self):
+        return {
+            "title": self.pause_language.get("PauseTitle", "Пауза"),
+            "settings": self.pause_language.get("SettingsTitle", "Настройки"),
+            "continue": self.pause_language.get("PauseContinue", "Продолжить"),
+            "save_exit": self.pause_language.get("PauseSaveExit", "Сохранить и выйти"),
+            "restart": self.pause_language.get("PauseRestartLevel", "Начать заново"),
+            "restart_confirm": self.pause_language.get("PauseRestartConfirm", "Начать уровень заново?"),
+            "restart_warning": self.pause_language.get(
+                "PauseRestartWarning",
+                "Прогресс текущей попытки будет потерян.",
+            ),
+            "cancel": self.pause_language.get("PauseCancel", "Отмена"),
+        }
+
+    def _close_pause_menu(self):
+        self.pause_menu_active = False
+        self.pause_restart_confirmation = False
+
+    def _handle_pause_menu_action(self, action):
+        if action == "continue":
+            self._close_pause_menu()
+        elif action == "settings":
+            return self.open_pause_settings(self)
+        elif action == "save_exit":
+            self._close_pause_menu()
+            return "main_menu"
+        elif action == "restart":
+            self.pause_restart_confirmation = True
+        elif action == "cancel":
+            self.pause_restart_confirmation = False
+        elif action == "restart_confirm":
+            self._close_pause_menu()
+            return "restart_level"
+        return None
+
+    def _handle_pause_menu_event(self, event):
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            if self.pause_restart_confirmation:
+                self.pause_restart_confirmation = False
+            else:
+                self._close_pause_menu()
+            return None
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            layout = build_pause_menu_layout(
+                self.screen.get_size(),
+                confirmation=self.pause_restart_confirmation,
+            )
+            return self._handle_pause_menu_action(get_pause_menu_action(layout, event.pos))
+        return None
+
+    def _draw_pause_menu(self):
+        layout = build_pause_menu_layout(
+            self.screen.get_size(),
+            confirmation=self.pause_restart_confirmation,
+        )
+        draw_pause_menu(
+            self.screen,
+            layout,
+            self._pause_menu_texts(),
+            self.pause_title_font,
+            self.pause_button_font,
+            self.pause_small_font,
+            self.mouse_pos(),
+        )

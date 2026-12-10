@@ -21,7 +21,7 @@ BOSS_ROUND_MUSIC_PATHS = {
     2: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Romanze Opus40.ogg"),
     3: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Anitas Dance.ogg"),
     4: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "DvorakSymph7.ogg"),
-    5: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Bach Air.ogg"),
+    5: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Slayter Mozart.ogg"),
     6: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Grieg Hol 4.ogg"),
     7: KOLBE_BOSS_MUSIC_PATH,
     8: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Chaikovsky Serenada.ogg"),
@@ -33,6 +33,9 @@ BOSS_ROUND_MUSIC_PATHS = {
     14: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Mozart Divertismento.ogg"),
     15: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Bethoven Opus 50.ogg"),
     16: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Elegy Tchaikovsky.ogg"),
+    17: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Rotshild Rossini.ogg"),
+    18: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Bah Morze.ogg"),
+    21: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Morgan Mozart.ogg"),
 }
 MENU_MUSIC_FADE_MS = 800
 ROUND_END_FADE_MS = 2400

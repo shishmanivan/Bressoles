@@ -1,3 +1,4 @@
+from gameplay_pause import PauseMenuMixin
 from adaptive_page import AdaptivePage, adaptive_draw
 from app_settings import card_information_enabled
 from next_button import create_next_button, draw_ornate_action
@@ -156,6 +157,7 @@ CARD_DESCRIPTIONS = {
     441: "Каждый раз, когда акция А достигла цены 100, добавляет множитель 1 к общему эффекту Rebate. Повысить множитель можно только один раз за раунд",
     442: "Удваивает полный эффект карт, усиленных инвестициями. Несколько копий умножают эффект повторно.",
     443: "Добавляет 2 к Gain/Drop картам",
+    448: "Увеличивает добор на одну карту.",
     447: "Каждая сыгранная карта Upside или Downside усиливает собственный эффект на 1 процентный пункт до конца забега.",
     446: "За каждую карту Gain или Drop, усиленную инвестициями до +10 или −10 и выше по модулю, утраивает эффект Rebate.",
     445: "Каждая сыгранная карта Crash или Bankruptcy увеличивает множитель эффекта Rebate на 0,5.",
@@ -322,6 +324,7 @@ CARD_NAMES.update(
         444: "Uplift+",
         445: "Strategic Default",
         446: "Dividend",
+        448: "Allowance",
         447: "Amplification",
     }
 )
@@ -380,7 +383,7 @@ def format_napoleondors(value):
 from runtime_diagnostics import game_action
 
 
-class ShopPage(AdaptivePage):
+class ShopPage(PauseMenuMixin, AdaptivePage):
     """Intermediate shop screen shown after a completed round."""
 
     def __init__(
@@ -404,6 +407,7 @@ class ShopPage(AdaptivePage):
         self.stats_enabled = stats_enabled
         self.tutorial_hint = None
         self.clock = pygame.time.Clock()
+        self.init_pause_menu(font_path, lang_dict or {})
         self.font_path = font_path
         self.level_number = int(level_number or 1)
         self.defeated_count = max(0, int(defeated_count or 0))
@@ -506,6 +510,7 @@ class ShopPage(AdaptivePage):
             return
         if getattr(self, "visit", None) is not None:
             self.visit.update(
+                discount_percent=self.discount_percent,
                 offers=[dict(offer) for offer in self.offers],
                 sold_offer_indexes=sorted(self.sold_offer_indexes),
                 pending_assortment=self._pending_assortment[1] if self._pending_assortment else None,
@@ -563,8 +568,10 @@ class ShopPage(AdaptivePage):
             recent_history[-1] = sorted(set(recent_history[-1]) | current_keys)
         elif current_keys:
             recent_history.append(sorted(current_keys))
+        # A free shop reward covers the first assortment only.
+        reroll_discount = 0 if self.discount_percent == 100 else self.discount_percent
         offers = game_state.generate_shop_offers(
-            level_number=self.level_number, discount_percent=self.discount_percent,
+            level_number=self.level_number, discount_percent=reroll_discount,
             defeated_count=self.defeated_count, bosses_required=self.bosses_required,
             rounds_remaining=self.rounds_remaining, advance_shop_cooldown=False,
             excluded_offer_keys=excluded,
@@ -574,6 +581,7 @@ class ShopPage(AdaptivePage):
             return False
         if not game_state.spend_shop_reroll():
             return False
+        self.discount_percent = reroll_discount
         previous = self._capture_offer_layout()
         if history:
             history[-1] = sorted(set(history[-1]) | {
@@ -1661,7 +1669,7 @@ class ShopPage(AdaptivePage):
     @adaptive_draw
     def draw(self):
         pending = getattr(self, "_pending_assortment", None)
-        if pending and pygame.time.get_ticks() >= pending[0]:
+        if pending and not self.pause_menu_active and pygame.time.get_ticks() >= pending[0]:
             self._pending_assortment = None
             if pending[1] == "expansion":
                 self._add_expansion_offer()
@@ -1718,6 +1726,8 @@ class ShopPage(AdaptivePage):
 
         if getattr(self, "tutorial_hint", None) is not None:
             self.tutorial_hint.draw(self.screen)
+        if self.pause_menu_active:
+            self._draw_pause_menu()
         self.present()
 
     def _prepare_tutorial(self):
@@ -1781,7 +1791,8 @@ class ShopPage(AdaptivePage):
         self._prepare_tutorial()
         visit_recorded = not self.first_level3_shop
         while True:
-            closing_hint = self.tutorial_hint is not None and self.tutorial_hint.ready_to_close()
+            closing_hint = (not self.pause_menu_active and self.tutorial_hint is not None
+                            and self.tutorial_hint.ready_to_close())
             if closing_hint:
                 if (self.tutorial_hint.dont_show_again
                         or self.tutorial_hint.hint_id == REROLL_SHOP_HINT_ID):
@@ -1792,6 +1803,16 @@ class ShopPage(AdaptivePage):
                 if event.type == pygame.QUIT:
                     pygame.quit()
                     sys.exit()
+                if self.pause_menu_active:
+                    result = self._handle_pause_menu_event(event)
+                    if result:
+                        return result
+                    continue
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    self._next_pending = False
+                    self._next_press_until = None
+                    self.pause_menu_active = True
+                    break
                 if closing_hint or self._next_pending or self._reroll_pending:
                     continue
                 if self.tutorial_hint is not None:
@@ -1799,7 +1820,7 @@ class ShopPage(AdaptivePage):
                         self.tutorial_hint.start_press(load_button_sound())
                     continue
                 if event.type == pygame.KEYDOWN:
-                    if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_ESCAPE):
+                    if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                         if self.next_button_sound:
                             self.next_button_sound.play()
                         self._next_pending = True
@@ -1818,6 +1839,10 @@ class ShopPage(AdaptivePage):
                     if offer_index is not None:
                         self._buy_offer(offer_index)
 
+            if self.pause_menu_active:
+                self.draw()
+                self.clock.tick(FPS)
+                continue
             if (self._reroll_pending and self._reroll_press_until is not None
                     and pygame.time.get_ticks() >= self._reroll_press_until):
                 self._reroll_shop()

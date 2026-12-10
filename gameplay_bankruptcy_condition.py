@@ -6,6 +6,7 @@ import gameplay_condition_coins as condition_coins
 
 import gameplay_bankruptcy_animation as animation
 from gameplay_conditions import BANKRUPTCY, has_active_condition
+from runtime_diagnostics import game_action
 
 
 def serialize(page):
@@ -64,9 +65,18 @@ def resolve_turn(page):
     if chance <= 0 or random.random() >= chance / 100:
         return False
     market = random.choice((0, 1, 2))
+    pending_before = getattr(page, "protective_put_pending", 0)
     changed = page._set_market_price_to_minimum(market)
-    if not changed or getattr(page, "win_lose_state", None) is not None:
+    protection_notifications = getattr(page, "protective_put_pending", 0) - pending_before
+    game_action("bankruptcy_condition.triggered", day=page.Day, market=market,
+                chance=chance, price_changed=changed, protected=protection_notifications > 0)
+    if (not changed and not protection_notifications) or getattr(page, "win_lose_state", None) is not None:
         return False
     condition_coins.show(page, BANKRUPTCY, market)
-    animation.start(page, market)
+    if protection_notifications:
+        # Keep the saved price, but show the cause before the protection modal.
+        page.protective_put_pending = pending_before
+        animation.start(page, market, protective_put_notifications=protection_notifications)
+    else:
+        animation.start(page, market)
     return True

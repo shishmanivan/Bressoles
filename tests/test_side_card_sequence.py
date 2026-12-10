@@ -91,6 +91,21 @@ class SideCardSequenceTests(unittest.TestCase):
         self.assertEqual(set(page.side_card_jump_animations), {0})
         self.assertEqual(page.Money, 10)
 
+    def test_gold_forward_trading_shows_turn_bonus_and_only_shareholder_jumps(self):
+        for gold_cards, bonus in (([402], 1), ([402, 402], 2)):
+            with self.subTest(gold_cards=gold_cards):
+                page = self.page([100])
+                page.active_gold_cards = gold_cards
+                page.boss_block_card_turn_extensions = False
+
+                self.assertFalse(page._apply_red_card_effects_if_needed())
+                page._update_turn_bonus_animation()
+
+                self.assertEqual(page.LastTurn, 8 + bonus)
+                self.assertEqual(page.turn_bonus_animation["bonus"], bonus)
+                self.assertEqual(set(page.side_card_jump_animations), {0})
+                self.assertEqual(page.lifecycle_card_jump_animations, {})
+
 
     def test_breakout_in_queue_jumps_only_when_prices_double(self):
         for roll, quantity, succeeds in ((50, 1, True), (51, 1, False), (1, 0, False)):

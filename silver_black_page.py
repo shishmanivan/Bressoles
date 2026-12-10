@@ -323,6 +323,7 @@ CARD_TOOLTIPS.update(
             "Удваивает полный эффект карт, усиленных инвестициями. Несколько копий умножают эффект повторно.",
         ),
         443: ("Uplift", "Добавляет 2 к Gain/Drop картам"),
+        448: ("Allowance", "Увеличивает добор на одну карту."),
         447: ("Amplification", "Каждая сыгранная карта Upside или Downside усиливает собственный эффект на 1 процентный пункт до конца забега."),
         446: ("Dividend", "За каждую карту Gain или Drop, усиленную инвестициями до +10 или −10 и выше по модулю, утраивает эффект Rebate."),
         445: ("Strategic Default", "Каждая сыгранная карта Crash или Bankruptcy увеличивает множитель эффекта Rebate на 0,5."),
@@ -379,6 +380,7 @@ class SilverBlackPage(AdaptivePage):
         profile_slot=None,
         difficulty=None,
         block_card_turn_extensions=False,
+        lifecycle_slot_penalty=0,
     ):
         self.init_viewport(screen)
         self.profile_slot = profile_slot
@@ -394,8 +396,12 @@ class SilverBlackPage(AdaptivePage):
         self.difficulty = difficulty
         self.lang = lang_dict or {}
         self.selected_entries = []
-        self.general_slot_count = game_state.get_lifecycle_card_slot_limit()
-        self.active_slot_count = self.general_slot_count + game_state.get_silver_only_slot_count()
+        self.general_slot_count = game_state.get_lifecycle_card_slot_limit(lifecycle_slot_penalty)
+        self.dedicated_slot_kinds = (
+            ["gold"] * game_state.get_gold_only_slot_count()
+            + ["silver"] * game_state.get_silver_only_slot_count()
+        )
+        self.active_slot_count = self.general_slot_count + len(self.dedicated_slot_kinds)
 
         round_page_assets = load_round_page_static_assets()
         self.round_background = round_page_assets["background"]
@@ -417,10 +423,9 @@ class SilverBlackPage(AdaptivePage):
         self.continue_button_font = pygame.font.Font(self.font_path, 32)
 
         self.active_rects = self._build_row_rects(self.active_slot_count, y=ACTIVE_ROW_Y, gap=ACTIVE_ROW_GAP)
-        if self.active_slot_count > self.general_slot_count:
-            for rect in self.active_rects:
-                rect.x -= 14
-            self.active_rects[-1].x += 28
+        for slot, rect in enumerate(self.active_rects):
+            separators = max(0, slot - self.general_slot_count + 1)
+            rect.x += 28 * separators - 14 * len(self.dedicated_slot_kinds)
         self.silver_rects = self._build_row_rects(CARD_ROW_SLOTS, y=SILVER_ROW_Y, gap=INVENTORY_ROW_GAP)
         self.black_rects = self._build_row_rects(CARD_ROW_SLOTS, y=BLACK_ROW_Y, gap=INVENTORY_ROW_GAP)
         self.gold_rects = self._build_row_rects(CARD_ROW_SLOTS, y=GOLD_ROW_Y, gap=INVENTORY_ROW_GAP)
@@ -516,10 +521,11 @@ class SilverBlackPage(AdaptivePage):
 
     def _build_initial_selected_entries(self, active_black_cards, active_gold_cards, active_lifecycle_card_order=None):
         entries = []
+        general_slots = getattr(self, "general_slot_count", self.active_slot_count)
+        dedicated_gold = None
+        has_gold_slot = self._dedicated_slot_kind(general_slots) == "gold"
         used_by_kind = {"black": set(), "gold": set()}
         for order_entry in active_lifecycle_card_order or []:
-            if len(entries) >= getattr(self, "general_slot_count", self.active_slot_count):
-                break
             if isinstance(order_entry, dict):
                 kind = str(order_entry.get("kind") or "").lower()
                 card_id = order_entry.get("card_id", order_entry.get("id"))
@@ -530,24 +536,39 @@ class SilverBlackPage(AdaptivePage):
                 continue
             if kind not in used_by_kind:
                 continue
+            is_dedicated_gold = (has_gold_slot and dedicated_gold is None and kind == "gold"
+                                 and isinstance(order_entry, dict) and order_entry.get("gold_only"))
+            if len(entries) >= general_slots and not is_dedicated_gold:
+                continue
             entry = self._entry_for_card(kind, card_id, used_by_kind[kind])
             if entry is not None:
-                entries.append(entry)
+                if is_dedicated_gold:
+                    dedicated_gold = entry
+                else:
+                    entries.append(entry)
 
-        for kind, active_cards, inventory_cards in (
-            ("black", active_black_cards, self.black_cards),
-            ("gold", active_gold_cards, self.gold_cards),
+        for kind, active_cards in (
+            ("black", active_black_cards),
+            ("gold", active_gold_cards),
         ):
             used_indices = used_by_kind[kind]
             for active_card_id in active_cards or []:
-                if len(entries) >= getattr(self, "general_slot_count", self.active_slot_count):
+                general_full = len(entries) >= general_slots
+                use_gold_slot = general_full and kind == "gold" and has_gold_slot and dedicated_gold is None
+                if general_full and not use_gold_slot:
                     break
                 entry = self._entry_for_card(kind, active_card_id, used_indices)
                 if entry is None or entry in entries:
                     continue
-                entries.append(entry)
+                if use_gold_slot:
+                    dedicated_gold = entry
+                else:
+                    entries.append(entry)
         # Each index is a fixed board slot; empty slots must not compact the row.
-        return entries + [None] * (self.active_slot_count - len(entries))
+        entries += [None] * (self.active_slot_count - len(entries))
+        if has_gold_slot:
+            entries[general_slots] = dedicated_gold
+        return entries
 
     def _get_card_image(self, card_id):
         if card_id in self.card_images:
@@ -616,12 +637,20 @@ class SilverBlackPage(AdaptivePage):
                 else {"kind": "empty", "card_id": None}
                 for entry in self.selected_entries
             ]
-            payload["active_lifecycle_card_order"][-1]["silver_only"] = True
+            for slot, entry in enumerate(payload["active_lifecycle_card_order"]):
+                if kind := self._dedicated_slot_kind(slot):
+                    entry[f"{kind}_only"] = True
         return payload
 
+    def _dedicated_slot_kind(self, slot):
+        general_slots = getattr(self, "general_slot_count", self.active_slot_count)
+        index = slot - general_slots
+        kinds = getattr(self, "dedicated_slot_kinds", ("silver",) * (self.active_slot_count - general_slots))
+        return kinds[index] if 0 <= index < len(kinds) else None
+
     def _slot_accepts(self, slot, entry):
-        return (entry is None or slot < getattr(self, "general_slot_count", self.active_slot_count)
-                or entry[0] == "silver")
+        kind = self._dedicated_slot_kind(slot)
+        return entry is None or kind is None or entry[0] == kind
 
     def _handle_mouse_down(self, position):
         if self.continue_button_rect.collidepoint(position):
@@ -941,9 +970,13 @@ class SilverBlackPage(AdaptivePage):
         for slot, rect in enumerate(self.active_rects):
             entry = self.selected_entries[slot] if slot < len(self.selected_entries) else None
             self._draw_placeholder(rect, self._active_border_color(entry))
-            if slot >= getattr(self, "general_slot_count", self.active_slot_count):
-                pygame.draw.rect(self.screen, SILVER, rect, 3, border_radius=5)
-                label = self.row_label_font.render(self._get_text("LifecycleSilverOnly", "Только серебро"), True, PAPER_COLOR)
+            if kind := self._dedicated_slot_kind(slot):
+                color, key, default = (
+                    (GOLD, "LifecycleGoldOnly", "Только золото") if kind == "gold"
+                    else (SILVER, "LifecycleSilverOnly", "Только серебро")
+                )
+                pygame.draw.rect(self.screen, color, rect, 3, border_radius=5)
+                label = self.row_label_font.render(self._get_text(key, default), True, PAPER_COLOR)
                 self.screen.blit(label, label.get_rect(midbottom=(rect.centerx, rect.top - 6)))
             if entry and not (self.drag_source == "active" and self.drag_active_slot == slot):
                 card_id = self._card_id_for_entry(entry)

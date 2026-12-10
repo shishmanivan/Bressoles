@@ -25,6 +25,8 @@ class BankruptcyConditionTests(unittest.TestCase):
         page.level_number = 6
         page.active_silver_cards = []
         page.active_gold_cards = []
+        page.active_black_cards = []
+        page.active_lifecycle_card_order = []
         page.side_cards_top = []
         page.side_cards_locked_top = {}
         page.Day = 1
@@ -148,13 +150,63 @@ class BankruptcyConditionTests(unittest.TestCase):
             self.assertFalse(condition.resolve_turn(page))
             self.assertEqual(roll.call_count, 2)
 
+    def test_protective_put_waits_for_condition_animation_before_confirmation(self):
+        animation = condition.animation
+        for market in range(3):
+            with self.subTest(market=market):
+                page = self.page()
+                del page._protect_blue_chip_prices
+                page.market_cards = {0: {}, 1: {}, 2: {}}
+                for index, attr in enumerate(("Aquantity", "Bquantity", "Cquantity")):
+                    setattr(page, attr, 2 if index == market else 0)
+                game_state.protective_put_charges = 1
+                page.bankruptcy_condition_chance = 100
+                page.stamp_sound = mock.Mock()
+                page.red_effects_applied_this_resolution = True
+                page.continuation_applied_this_resolution = True
+                page._has_effect_animations = lambda: animation.is_active(page)
+                page._finalize_turn_resolution = mock.Mock()
+                previous = (page.Aprice, page.BPrice, page.CPrice)
+                with mock.patch.object(condition.random, "random", return_value=0) as roll, \
+                        mock.patch.object(condition.random, "choice", return_value=market), \
+                        mock.patch.object(animation.crowd, "start"), \
+                        mock.patch.object(animation.crowd, "update"), \
+                        mock.patch.object(animation.crowd, "stop"), \
+                        mock.patch.object(animation.pygame.time, "get_ticks", return_value=1000) as ticks:
+                    page._begin_effect_finalize_or_wait()
+                    self.assertEqual(page.condition_coins[market]["condition"], BANKRUPTCY)
+                    self.assertEqual(list(page.bankruptcy_animations), [market])
+                    self.assertFalse(page._is_protective_put_animating())
+                    self.assertEqual(game_state.get_protective_put_charges(), 0)
+                    self.assertEqual((page.Aprice, page.BPrice, page.CPrice), previous)
+                    ticks.return_value = 1000 + animation.PREPARE_MS
+                    animation.update(page)
+                    page.stamp_sound.play.assert_called_once()
+                    self.assertNotEqual(animation.shake(page, market), (0, 0))
+                    ticks.return_value = 1000 + animation.DURATION_MS - 1
+                    animation.update(page)
+                    self.assertFalse(page._is_protective_put_animating())
+                    page._begin_effect_finalize_or_wait()
+                    page._finalize_turn_resolution.assert_not_called()
+                    ticks.return_value += 1
+                    animation.update(page)
+                    self.assertFalse(page.bankruptcy_animations)
+                    self.assertTrue(page._is_protective_put_animating())
+                    page._begin_effect_finalize_or_wait()
+                    page._finalize_turn_resolution.assert_not_called()
+                    page._acknowledge_protective_put()
+                    page._begin_effect_finalize_or_wait()
+                    page._finalize_turn_resolution.assert_called_once()
+                    roll.assert_called_once()
+                    self.assertEqual((page.Aprice, page.BPrice, page.CPrice), previous)
+
     def test_blue_chips_blocks_condition_price_fall_and_bankruptcy_visuals(self):
         for market in (0, 1, 2):
             with self.subTest(market=market):
                 page = self.page()
                 # Exercise the real Blue Chips protection with card 22 on the chosen market.
                 del page._protect_blue_chip_prices
-                page._protect_put_prices = lambda previous, proposed: proposed
+                page._protect_put_prices = lambda previous, proposed, **kwargs: proposed
                 page.market_cards = {0: {}, 1: {}, 2: {}}
                 page.market_cards[market][0] = 22
                 page.bankruptcy_condition_chance = 100

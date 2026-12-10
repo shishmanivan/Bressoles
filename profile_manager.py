@@ -416,6 +416,7 @@ def _empty_progress():
         "issuer_bought_count": 0,
         "flash_issue_slots": 0,
         "boss_lifecycle_slot_bonus": 0,
+        "laffitte_gold_slot_active": False,
         "boss_shop_offer_bonus": 0,
         "boss_rare_card_pool_bonus_percent": 0,
         "deal_flow_bonus_percent": 0,
@@ -947,6 +948,7 @@ def apply_profile_to_game_state(profile_or_slot):
         )
     except (TypeError, ValueError):
         game_state.boss_lifecycle_slot_bonus = 0
+    game_state.laffitte_gold_slot_active = bool(progress.get("laffitte_gold_slot_active", False))
     try:
         game_state.boss_shop_offer_bonus = max(
             0,
@@ -1352,6 +1354,7 @@ def _capture_progress():
         "issuer_bought_count": game_state.get_issuer_bought_count(),
         "flash_issue_slots": game_state.flash_issue_slots,
         "boss_lifecycle_slot_bonus": max(0, int(game_state.boss_lifecycle_slot_bonus or 0)),
+        "laffitte_gold_slot_active": game_state.laffitte_gold_slot_active,
         "boss_shop_offer_bonus": game_state.get_boss_shop_offer_bonus(),
         "boss_rare_card_pool_bonus_percent": game_state.get_boss_rare_card_pool_bonus(),
         "deal_flow_bonus_percent": game_state.get_deal_flow_bonus(),
@@ -1479,6 +1482,8 @@ def _serialize_lifecycle_card_order(source):
             continue
         try:
             result.append({"kind": kind, "card_id": int(card_id)})
+            if kind == "gold" and isinstance(entry, dict) and entry.get("gold_only"):
+                result[-1]["gold_only"] = True
         except (TypeError, ValueError):
             continue
     return result
@@ -1572,6 +1577,7 @@ def _serialize_boss_progress(source):
             "current_boss": _serialize_current_boss(state.get("current_boss")),
             "run_stats_started": bool(state.get("run_stats_started", False)),
             "shop_history": copy.deepcopy((state.get("shop_history") or [])[-3:]),
+            "resume_round_selection": bool(state.get("resume_round_selection")),
             "shop_visit": copy.deepcopy(state.get("shop_visit")),
             "run_stats_finished": bool(state.get("run_stats_finished", False)),
             "market_roll_stats": copy.deepcopy(state.get("market_roll_stats")),
@@ -1607,6 +1613,7 @@ def _restore_boss_progress(source):
             "current_boss": _restore_current_boss(state.get("current_boss")),
             "run_stats_started": bool(state.get("run_stats_started", False)),
             "shop_history": copy.deepcopy((state.get("shop_history") or [])[-3:]),
+            "resume_round_selection": bool(state.get("resume_round_selection")),
             "shop_visit": copy.deepcopy(state.get("shop_visit")),
             "run_stats_finished": bool(state.get("run_stats_finished", False)),
             "market_roll_stats": copy.deepcopy(state.get("market_roll_stats")),

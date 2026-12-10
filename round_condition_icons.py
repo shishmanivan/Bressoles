@@ -12,8 +12,8 @@ ICON_SIZE = 100
 HOVER_SIZE = 110
 ICON_TOP = 24
 CELL_WIDTH = 200
-# Apparent face width at each pose in the boss hover sequence.
-FACE_WIDTH = (1.0, 0.87, 0.5, 0.12, 0.87, 0.5, 0.12)
+# Three small tilts each way, using the boss hover sequence and timing.
+HOVER_ANGLES = (0, 3, 6, 9, -3, -6, -9)
 
 
 def draw_condition_icons(page):
@@ -38,16 +38,18 @@ def draw_condition_icons(page):
         # Use the original circle for hit testing so enlargement never flickers at the edge.
         is_hovered = (mouse_x - rect.centerx) ** 2 + (mouse_y - rect.centery) ** 2 <= (ICON_SIZE // 2) ** 2
         size = HOVER_SIZE if is_hovered else ICON_SIZE
-        width = size
+        angle = 0
         if is_hovered:
             now = pygame.time.get_ticks()
             if previous_hover != condition_id:
                 page.condition_hover_start = now
             step = (now - page.condition_hover_start) // page.animation_frame_duration
             pose = page.animation_sequence[step % len(page.animation_sequence)]
-            width = max(1, round(size * FACE_WIDTH[pose]))
-        icon = load_scaled_image(definition["icon"], target_size=(width, size))
+            angle = HOVER_ANGLES[pose]
+        icon = load_scaled_image(definition["icon"], target_size=(size, size))
         if icon is not None:
+            if angle:
+                icon = pygame.transform.rotate(icon, angle)
             page.screen.blit(icon, icon.get_rect(center=rect.center))
         page.condition_icon_rects[condition_id] = rect
         title_lines = wrap_text(translate(definition["title"]), font, CELL_WIDTH - 12)

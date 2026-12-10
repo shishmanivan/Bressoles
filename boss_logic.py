@@ -29,6 +29,7 @@ BOSS_LEVELS = {
     "18_Morse.png": 1,
     "19_Vanderbilt.png": 2,
     "20_Little.png": 1,
+    "21_Morgan.png": 1,
 }
 
 CATEGORY_TWO_BASE_B_SHARES = 4
@@ -64,6 +65,7 @@ def get_bosses_for_boss_level(boss_level: int, *, campaign_level=None):
         return []
     return [filename for filename, level in BOSS_LEVELS.items() if level == normalized_level
             and (filename != "20_Little.png" or campaign_level is None or campaign_level >= 4)
+            and (filename != "21_Morgan.png" or campaign_level is None or campaign_level >= 6)
             and (filename not in ("17_Rothschild.png", "19_Vanderbilt.png") or campaign_level is None or campaign_level >= 6)]
 
 
@@ -82,7 +84,7 @@ def get_boss_level_from_number(boss_number, *, level_number=None, defeated_count
 
 def _build_level5_default_roster():
     """Build a deterministic fallback for the four-step level-5 route."""
-    level_one_bosses = get_bosses_for_boss_level(1)
+    level_one_bosses = get_bosses_for_boss_level(1, campaign_level=5)
     level_two_bosses = get_bosses_for_boss_level(2, campaign_level=5)
     return [
         level_one_bosses[:2],
@@ -162,7 +164,7 @@ def _ensure_level3_roster(bp_state: dict, bosses_required: int, *, level=3, rng=
 def _generate_level5_boss_roster(bosses_required: int, *, rng=random):
     """Level 5: two category-one steps, then two category-two steps."""
     pools = {
-        1: get_bosses_for_boss_level(1),
+        1: get_bosses_for_boss_level(1, campaign_level=5),
         2: get_bosses_for_boss_level(2, campaign_level=5),
     }
     rng.shuffle(pools[1])
@@ -186,7 +188,7 @@ def _ensure_level5_roster(bp_state: dict, bosses_required: int, *, rng=random):
     """Ensure level 5 has two category-one and two category-two choices."""
     roster = bp_state.get("roster")
     expected_len = max(1, int(bosses_required or 1))
-    level_one_bosses = set(get_bosses_for_boss_level(1))
+    level_one_bosses = set(get_bosses_for_boss_level(1, campaign_level=5))
     level_two_bosses = set(get_bosses_for_boss_level(2, campaign_level=5))
     if isinstance(roster, list) and len(roster) == expected_len:
         first_category_steps = roster[: min(2, expected_len)]
@@ -225,8 +227,8 @@ def _ensure_level5_roster(bp_state: dict, bosses_required: int, *, rng=random):
 def _generate_single_boss_roster(bosses_required: int, *, first_tier_count=2, rng=random):
     """Assign one random boss per position."""
     pools = {
-        1: get_bosses_for_boss_level(1),
-        2: get_bosses_for_boss_level(2),
+        1: get_bosses_for_boss_level(1, campaign_level=6),
+        2: get_bosses_for_boss_level(2, campaign_level=6),
     }
     rng.shuffle(pools[1])
     rng.shuffle(pools[2])
@@ -249,8 +251,8 @@ def _ensure_level6_roster(bp_state: dict, bosses_required: int, *, first_tier_co
     """Keep the saved single-boss route when its tiers and length match."""
     roster = bp_state.get("roster")
     expected_len = max(1, int(bosses_required or 1))
-    level_one_bosses = set(get_bosses_for_boss_level(1))
-    level_two_bosses = set(get_bosses_for_boss_level(2))
+    level_one_bosses = set(get_bosses_for_boss_level(1, campaign_level=6))
+    level_two_bosses = set(get_bosses_for_boss_level(2, campaign_level=6))
     if isinstance(roster, list) and len(roster) == expected_len:
         first_steps = roster[: min(first_tier_count, expected_len)]
         second_steps = roster[min(first_tier_count, expected_len):]
@@ -559,9 +561,10 @@ def apply_boss_reward(reward_string, gameplay_instance):
                 print(f"WARNING: Arkwright awarded only {len(silver_cards)} silver card(s).")
             return
 
-        if normalized_reward in ("lifecycleslotplus1", "cardslotplus1"):
-            slot_limit = game_state.add_boss_lifecycle_card_slot_bonus(1)
-            print(f"Applied boss reward LifecycleSlotPlus1: lifecycle card slots={slot_limit}")
+        if parsed_effects[0].kind in ("lifecycle_slot_plus1", "lifecycle_slot_plus2"):
+            slots = 2 if parsed_effects[0].kind == "lifecycle_slot_plus2" else 1
+            slot_limit = game_state.add_boss_lifecycle_card_slot_bonus(slots)
+            print(f"Applied boss reward {reward_string}: lifecycle card slots={slot_limit}")
             return
 
         if normalized_reward in ("randomgoldcard", "goldcard"):
@@ -576,6 +579,11 @@ def apply_boss_reward(reward_string, gameplay_instance):
 
         if normalized_reward in ("sayrandomreward", "randomprize"):
             apply_say_random_reward(gameplay_instance)
+            return
+
+        if normalized_reward == "laffittehandandgoldslot":
+            game_state.global_hand_bonus += 1
+            game_state.laffitte_gold_slot_active = True
             return
 
         if normalized_reward in ("shopofferplus1", "extrashopoffer"):
@@ -705,6 +713,11 @@ def apply_boss_functionality(func_string, gameplay_instance):
             return
 
         parsed_effect = parsed_effects[0]
+        if parsed_effect.kind == "lifecycle_slot_minus1":
+            gameplay_instance.boss_lifecycle_slot_penalty = 1
+            return
+        if parsed_effect.kind == "hard_rounds_only":
+            return  # The round selection screen enforces this restriction.
         if parsed_effect.kind == "assignment" and parsed_effect.target == "LevelRounds":
             print("Applied boss functionality: LevelRounds modifier is handled by RoundPage")
             return

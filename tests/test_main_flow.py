@@ -37,6 +37,9 @@ class MainFlowIntegrationTests(unittest.TestCase):
 
         profile_manager.select_profile(1, "Integration")
         self.common_patches = [
+            patch.object(Main, "load_settings", return_value=dict(
+                resolution=Main.LOGICAL_SCREEN_SIZE, fullscreen=False, sound_volume=1, show_card_info=True,
+            )),
             patch.object(Main, "create_game_display", return_value=object()),
             patch.object(Main, "load_main_background", return_value=object()),
             patch.object(Main, "find_font_path_or_exit", return_value="unused.ttf"),
@@ -746,13 +749,20 @@ class MainFlowIntegrationTests(unittest.TestCase):
             pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=page.offer_rects[0].center))
             if len(visits) == 1:
                 pygame.event.post(pygame.event.Event(pygame.QUIT))
+            elif len(visits) == 2:
+                from gameplay_pause import build_pause_menu_layout
+                save_button = build_pause_menu_layout(page.screen.get_size())["buttons"]["save_exit"]
+                escape = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE)
+                click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=save_button.center)
+                batches = iter([[escape], [click]])
+                page.events = lambda: next(batches)
             else:
                 pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
             return page
 
         round_pages = []
         with (
-            patch.object(Main, "StartPage", self._sequenced_page(["start", "start"])),
+            patch.object(Main, "StartPage", self._sequenced_page(["start", "start", "start"])),
             patch.object(Main, "ShopPage", side_effect=shop),
             patch.object(Main, "RoundPage", self._sequenced_page(["quit"], round_pages)),
             patch.object(Main, "GameScreen", side_effect=AssertionError("lost current level")),
@@ -773,13 +783,40 @@ class MainFlowIntegrationTests(unittest.TestCase):
             profile_manager.apply_profile_to_game_state(profile_manager._default_profile(1))
             Main.main()
 
-        self.assertEqual(len(visits), 2)
+        self.assertEqual(len(visits), 3)
         self.assertEqual(len(round_pages), 1)
         generate.assert_called_once()
         record_offers.assert_called_once()
         saved = profile_manager.load_profile(1)["progress"]
         self.assertIsNone(saved["boss_progress"]["2"]["shop_visit"])
         self.assertEqual((saved["napoleondors"], saved["bank_interest_base"], saved["global_hand_bonus"]), (8, 8, 1))
+
+    def test_save_at_round_selection_resumes_same_boss_and_round_progress(self):
+        level = 2
+        progress = {"completed_rounds": [1], "rounds_required": 2,
+                    "round_selections": {"1": {"key": "m"}}, "saved_lines": []}
+        state = game_state.new_boss_progress_state()
+        state.update(run_stats_started=True,
+                     current_boss={"boss_filename": "2_AdamSmith.png", "boss_index": 0, "defeated_count": 0},
+                     round_progress={"0:0:2_AdamSmith.png": progress})
+        game_state.boss_progress[level] = state
+        profile_manager.save_progress_from_game_state(1)
+        pages = []
+        rounds = self._sequenced_page(["main_menu", "quit"], pages)
+        rounds.export_round_progress = lambda page: progress
+        with (
+            patch.object(Main, "StartPage", self._sequenced_page(["start", "quit", "start"])),
+            patch.object(Main, "GameScreen", self._sequenced_page(["level_2"])),
+            patch.object(Main, "BossPage", side_effect=AssertionError("lost boss selection")),
+            patch.object(Main, "RoundPage", rounds),
+            patch.object(Main, "GameplayPage", side_effect=AssertionError("started a round")),
+        ):
+            Main.main()
+            profile_manager.apply_profile_to_game_state(profile_manager._default_profile(1))
+            Main.main()
+        self.assertEqual(len(pages), 2)
+        self.assertEqual(pages[1].kwargs["round_progress"], pages[0].kwargs["round_progress"])
+        self.assertEqual(pages[1].kwargs["boss_filename"], "2_AdamSmith.png")
 
     def test_pre_boss_run_bonuses_survive_every_resume_path(self):
         level = 4

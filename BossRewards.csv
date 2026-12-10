@@ -5,8 +5,8 @@ Boss;Reward;Functionalities
 5;LastTurn=LastTurn+2,SlaterRareSilverCard;Self.hand=Self.hand-1
 6;ArkwrightSilverCards;ArkwrightStealShares
 7;Napoleondors20;OddTurnTradingOnly
-8;FreeShop;
-9;UpDownPlus4;NoPrice2Buys
+8;FreeShop;LifecycleSlotMinus1
+9;LaffitteHandAndGoldSlot;NoPrice2Buys
 10;StartCPlus2;OneRedOneGainDropPerTurn
 11;LifecycleSlotPlus1;BlockCardTurnExtensions
 12;RandomGoldCard;TwoMarketSlots
@@ -18,3 +18,4 @@ Boss;Reward;Functionalities
 18;MorseShopDiscount;MorseShareholder
 19;EarlyVictoryDividend;RandomMarketOdds
 20;FirstTurnWaterloo;RotateHoldings
+21;LifecycleSlotPlus2,RandomGoldCard;HardRoundsOnly

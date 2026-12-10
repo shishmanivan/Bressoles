@@ -137,6 +137,7 @@ derivative_bought = False
 issuer_bought_count = 0
 flash_issue_slots = 0
 boss_lifecycle_slot_bonus = 0
+laffitte_gold_slot_active = False
 boss_shop_offer_bonus = 0
 boss_rare_card_pool_bonus_percent = 0
 deal_flow_bonus_percent = 0
@@ -323,6 +324,7 @@ SHOP_CARD_COSTS = {
     445: 5,
     446: 6,
     447: 4,
+    448: 3,
 }
 
 DEFAULT_LICENSED_CARDS = {110, 111, 116, 201, 202, 206, 208, 222, 223, 224}
@@ -336,8 +338,8 @@ LICENSE_COSTS = {
     118: 5,
     119: 7,
     120: 7,
-    121: 12,
-    122: 15,
+    121: 10,
+    122: 12,
     123: 4,
     124: 7,
     125: 6,
@@ -1171,7 +1173,7 @@ def set_active_gold_cards(selected_cards):
     """Persist equipped gold cards, preserving duplicate-card inventory counts."""
     active_gold_cards.clear()
     available = list(gold_cards or [])
-    slot_limit = max(0, get_lifecycle_card_slot_limit() - len(active_black_cards))
+    slot_limit = max(0, get_lifecycle_card_slot_limit() - len(active_black_cards)) + get_gold_only_slot_count()
     if slot_limit <= 0:
         return list(active_gold_cards)
     for card_id in selected_cards or []:
@@ -1206,8 +1208,11 @@ def _normalize_lifecycle_order_entry(entry):
 
 
 def _sync_active_lifecycle_card_order(preferred_order=None):
+    if preferred_order is None and get_gold_only_slot_count():
+        preferred_order = active_lifecycle_card_order
     preferred_order = list(preferred_order or [])
     active_lifecycle_card_order.clear()
+    dedicated_gold = None
     available = {
         "black": list(active_black_cards or []),
         "gold": list(active_gold_cards or []),
@@ -1221,13 +1226,26 @@ def _sync_active_lifecycle_card_order(preferred_order=None):
             available[kind].remove(card_id)
         except ValueError:
             continue
-        active_lifecycle_card_order.append({"kind": kind, "card_id": card_id})
+        normalized_entry = {"kind": kind, "card_id": card_id}
+        if (kind == "gold" and isinstance(entry, dict) and entry.get("gold_only")
+                and get_gold_only_slot_count() and dedicated_gold is None):
+            dedicated_gold = {**normalized_entry, "gold_only": True}
+        else:
+            active_lifecycle_card_order.append(normalized_entry)
 
     for kind in ("black", "gold"):
         for card_id in available[kind]:
             active_lifecycle_card_order.append({"kind": kind, "card_id": card_id})
 
-    del active_lifecycle_card_order[get_lifecycle_card_slot_limit() :]
+    limit = get_lifecycle_card_slot_limit()
+    if get_gold_only_slot_count() and dedicated_gold is None:
+        overflow_gold = next((entry for entry in active_lifecycle_card_order[limit:]
+                              if entry["kind"] == "gold"), None)
+        if overflow_gold is not None:
+            dedicated_gold = {**overflow_gold, "gold_only": True}
+    del active_lifecycle_card_order[limit:]
+    if dedicated_gold is not None:
+        active_lifecycle_card_order.append(dedicated_gold)
     return list(active_lifecycle_card_order)
 
 
@@ -2159,7 +2177,8 @@ def new_boss_progress_state():
 
 def reset_run_bonuses():
     """Reset temporary bonus values and their purchase flags together."""
-    global morse_shop_discount_active
+    global morse_shop_discount_active, laffitte_gold_slot_active
+    laffitte_gold_slot_active = False
     morse_shop_discount_active = False
     morse_shareholder_rounds.clear()
     global opportunity_bought
@@ -2611,18 +2630,28 @@ def get_issuer_bought_count():
         return 0
 
 
-def get_lifecycle_card_slot_limit():
+def get_lifecycle_card_slot_limit(slot_penalty=0):
     try:
         boss_bonus = max(0, int(boss_lifecycle_slot_bonus or 0))
     except (TypeError, ValueError):
         boss_bonus = 0
     completion_bonus = LEVEL_5_COMPLETION_LIFECYCLE_SLOT_BONUS if level_5_boss_defeated else 0
     upgraded_slot = int(bool(level_6_boss_defeated and opportunity_bought))
-    return LIFECYCLE_CARD_BASE_SLOTS + completion_bonus + get_issuer_bought_count() + boss_bonus + flash_issue_slots + upgraded_slot
+    general_slots = (LIFECYCLE_CARD_BASE_SLOTS + completion_bonus + get_issuer_bought_count()
+                     + boss_bonus + flash_issue_slots + upgraded_slot)
+    return max(0, general_slots - slot_penalty)
 
 
 def get_silver_only_slot_count():
     return int(bool(level_6_boss_defeated and not opportunity_bought))
+
+
+def get_gold_only_slot_count():
+    return int(laffitte_gold_slot_active)
+
+
+def get_total_lifecycle_slot_count(slot_penalty=0):
+    return get_lifecycle_card_slot_limit(slot_penalty) + get_gold_only_slot_count() + get_silver_only_slot_count()
 
 
 def is_opportunity_offer_available(level_number):
@@ -2645,20 +2674,24 @@ def buy_flash_issue(level_number):
     return True
 
 
-def expire_flash_issue(selected_order, silver_already_spent=False):
+def expire_flash_issue(selected_order, silver_already_spent=False, slot_penalty=0):
     """Remove temporary rightmost slots, not cards of a preferred colour."""
     global flash_issue_slots
     if not flash_issue_slots:
         return None
     flash_issue_slots = 0
-    limit = get_lifecycle_card_slot_limit()
+    limit = get_lifecycle_card_slot_limit(slot_penalty)
     order = list(selected_order or [])
-    dedicated = [entry for entry in order if entry.get("silver_only") and entry.get("kind") in ("silver", "empty")]
-    general = [entry for entry in order if not entry.get("silver_only")]
+    general = [entry for entry in order if not (entry.get("gold_only") or entry.get("silver_only"))]
     retained = general[:limit]
-    if dedicated and get_silver_only_slot_count():
+    dedicated = []
+    for kind, count in (("gold", get_gold_only_slot_count()), ("silver", get_silver_only_slot_count())):
+        matches = [entry for entry in order if entry.get(f"{kind}_only")
+                   and entry.get("kind") in (kind, "empty")]
+        dedicated.extend(matches[:count])
+    if dedicated:
         retained += [{"kind": "empty", "card_id": None}] * max(0, limit - len(retained))
-        retained += dedicated[:1]
+        retained += dedicated
     if not silver_already_spent:
         spend_silver_cards([entry["card_id"] for entry in general[limit:]
                            if entry.get("kind") == "silver"])

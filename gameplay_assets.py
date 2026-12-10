@@ -165,6 +165,8 @@ def load_gameplay_core_assets(screen_width, screen_height):
     assets["card_taking_sound"] = load_card_taking_sound()
     assets["percent_reveal_sound"] = load_sound(os.path.join("Sounds", "100Reveal.wav"))
     assets["gain_sound"] = load_sound(os.path.join("Sounds", "Gain.wav"))
+    assets["red_card_jump_sound"] = load_sound(os.path.join("Sounds", "Coin1.wav"))
+    assets["gold_card_jump_sound"] = load_sound(os.path.join("Sounds", "Coin3.wav"))
 
     assets["animation_width"] = 118
     assets["animation_height"] = 101

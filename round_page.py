@@ -1,3 +1,4 @@
+from gameplay_pause import PauseMenuMixin
 from game_data import get_level_rounds_required
 from adaptive_page import AdaptivePage, adaptive_draw
 from localization import translate as _tr
@@ -47,7 +48,7 @@ BLACK = (0, 0, 0)
 PAPER_COLOR = (83, 76, 70)
 
 
-class RoundPage(AdaptivePage):
+class RoundPage(PauseMenuMixin, AdaptivePage):
     def __init__(
         self,
         screen,
@@ -80,6 +81,7 @@ class RoundPage(AdaptivePage):
         self.boss_index = boss_index
         self.boss_filename = boss_filename
         self.test_mode = test_mode
+        self.init_pause_menu(font_path, lang_dict or {})
         self.font_path = font_path
         self.defeated_count = defeated_count
         self.lang = lang_dict or {}
@@ -126,7 +128,8 @@ class RoundPage(AdaptivePage):
         if self.level_number == 7:
             self.rounds_required = get_level_rounds_required(self.level_number, self.rounds_config, levels_cfg)
 
-        if self.boss_number and self.level_number != 7:
+        self.hard_rounds_only = False
+        if self.boss_number:
             boss_rewards = self._load_boss_rewards()
             boss_entry = boss_rewards.get(self.boss_number)
             if boss_entry and isinstance(boss_entry, dict):
@@ -387,7 +390,7 @@ class RoundPage(AdaptivePage):
                     self.defeated_count,
                 )
                 + debt
-                if value is not None
+                if value is not None and (key == "h" or not getattr(self, "hard_rounds_only", False))
                 else None
             )
             for key, value in self.base_button_goals.items()
@@ -533,7 +536,9 @@ class RoundPage(AdaptivePage):
 
     def _apply_level_rounds_functionality(self, func_string: str):
         for effect in parse_boss_functionality_spec(func_string):
-            if effect.kind != "assignment" or effect.target != "LevelRounds":
+            if effect.kind == "hard_rounds_only":
+                self.hard_rounds_only = True
+            if self.level_number == 7 or effect.kind != "assignment" or effect.target != "LevelRounds":
                 continue
             if effect.operator == "+":
                 self.rounds_required += effect.value
@@ -563,14 +568,22 @@ class RoundPage(AdaptivePage):
         return None
 
     def handle_input(self):
+        events = list(self.events())
+        if any(event.type == pygame.QUIT for event in events):
+            return "quit"
+        if self.pause_menu_active:
+            for event in events:
+                result = self._handle_pause_menu_event(event)
+                if result or not self.pause_menu_active:
+                    return result
+            return None
+        if any(event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE for event in events):
+            self._pending_round_press = None
+            self.pause_menu_active = True
+            return None
+
         pending = getattr(self, "_pending_round_press", None)
         if pending is not None:
-            for event in self.events():
-                if event.type == pygame.QUIT:
-                    return "quit"
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                    self._pending_round_press = None
-                    return "back"
             if not self._round_press_drawn:
                 return None
             key, round_num, goal, line = pending
@@ -588,13 +601,8 @@ class RoundPage(AdaptivePage):
                 if not hint.has_checkbox or hint.dont_show_again:
                     profile_manager.mark_tutorial_seen(self.profile_slot, hint.hint_id)
                 self.tutorial_hint = None
-                for event in self.events():
-                    if event.type == pygame.QUIT:
-                        return "quit"
                 return None
-            for event in self.events():
-                if event.type == pygame.QUIT:
-                    return "quit"
+            for event in events:
                 if hint.accepts(event):
                     hint.start_press(load_button_sound())
             return None
@@ -679,12 +687,7 @@ class RoundPage(AdaptivePage):
             if self.boss_hover_state is not None:
                 self.boss_hover_state = None
 
-        for event in self.events():
-            if event.type == pygame.QUIT:
-                return "quit"
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    return "back"
+        for event in events:
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 1:
                     for key, rect in (
@@ -943,6 +946,8 @@ class RoundPage(AdaptivePage):
 
         if getattr(self, "tutorial_hint", None) is not None:
             self.tutorial_hint.draw(self.screen)
+        if self.pause_menu_active:
+            self._draw_pause_menu()
         self.present()
 
     def run(self):
@@ -957,8 +962,8 @@ class RoundPage(AdaptivePage):
             if result == "quit":
                 pygame.quit()
                 sys.exit()
-            if result == "back":
-                return "back"
+            if result in ("back", "main_menu", "restart_level"):
+                return result
             if result in ("button_e", "button_m", "button_h"):
                 return result
             if result == "boss_clicked":

@@ -12,8 +12,13 @@ VELOCITIES = ((-190, -230, -160), (-105, -310, 120),
               (20, -260, -95), (125, -330, 180), (215, -190, 230))
 
 
-def start(page, market):
+def start(page, market, *, protective_put_notifications=0):
     start_sequence(page, (market,))
+    if protective_put_notifications:
+        queue = getattr(page, 'bankruptcy_sequence_queue', None)
+        if queue is None:
+            queue = page.bankruptcy_sequence_queue = []
+        queue.extend(['protective_put'] * protective_put_notifications)
 
 
 def is_active(page):
