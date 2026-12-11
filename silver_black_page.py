@@ -134,7 +134,7 @@ CARD_TOOLTIPS = {
         "После победы снижает цены всех предложений в следующем магазине на 50%.",
     ),
     216: (
-        "Набоб",
+        "Nabob",
         "Удваивает всю прибыль, полученную за раунд, после применения остальных бонусов.",
     ),
     217: ("Obligation", "После победы приносит дополнительно 5 наполеондоров."),
@@ -363,6 +363,8 @@ class SilverBlackPage(AdaptivePage):
     """Intermediate card-selection screen before a round starts."""
 
     TURN_EXTENSION_CARDS = frozenset({202, 203, 207, 209, 301, 402})
+
+    show_current_card_bonuses = True
 
     def __init__(
         self,
@@ -886,9 +888,9 @@ class SilverBlackPage(AdaptivePage):
             return "Случайная серебряная карта", "При получении превращается в случайную доступную серебряную карту."
         if normalized in CARD_TOOLTIPS:
             title, description = CARD_TOOLTIPS[normalized]
-            if normalized == game_state.WINDFALL_CARD_ID:
+            if self.show_current_card_bonuses and normalized == game_state.WINDFALL_CARD_ID:
                 description = windfall_tooltip_description()
-            elif normalized == 431:
+            elif self.show_current_card_bonuses and normalized == 431:
                 bonus = game_state.get_risk_premium_card_bonus_percent()
                 if getattr(self, "difficulty", None) == "h" and not self.is_boss_fight:
                     bonus += game_state.RISK_PREMIUM_REBATE_BONUS_PER_H_ROUND
@@ -907,7 +909,7 @@ class SilverBlackPage(AdaptivePage):
             "black": "Чёрная карта",
             "gold": "Золотая карта",
         }
-        title = f"{kind_names.get(kind, 'Карта')} · Card {normalized}"
+        title = kind_names.get(kind, "Карта")
         return title, "Описание эффекта этой карты пока не задано."
 
     def _draw_card_tooltip(self):
@@ -1352,6 +1354,8 @@ class PositioningPage(SilverBlackPage):
 
 class ReplicationSilverPage(SilverBlackPage):
     """Single-kind storage view used to choose a card for Replication."""
+
+    show_current_card_bonuses = False
 
     def __init__(self, screen, font_path, silver_cards, lang_dict=None, card_kind="silver"):
         self.replication_kind = "gold" if card_kind == "gold" else "silver"

@@ -3,6 +3,8 @@
 Card IDs, save data, names entered by players and game rules are never translated.
 The active locale is changed only by the main application, not by catalog reads.
 """
+from card_names import CARD_NAMES
+
 import csv
 import disk_storage
 import json
@@ -44,6 +46,7 @@ def _catalog(language):
         for code in ('Source', *SUPPORTED_LANGUAGES):
             data[row[code]] = row[language]
     templates = []
+    data.update({name: name for name in CARD_NAMES.values()})
     # Specific messages must win over generic templates such as "Card {v0}".
     ordered = sorted(data.items(), key=lambda pair: sum(len(literal) for literal, _, _, _ in Formatter().parse(pair[0])), reverse=True)
     for source, target in ordered:

@@ -307,7 +307,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
     def test_card_and_license_results_keep_messages_and_sold_markers(self):
         game_state.napoleondors = 20
         for kind, card_id, success, duplicate in (
-            ("card", 117, "Карта куплена", "Карта уже куплена"),
+            ("card", 117, "Карта куплена: Crash", "Карта уже куплена"),
             ("license", 121, f"Лицензия куплена: {CARD_NAMES[121]}", "Лицензия уже куплена"),
         ):
             with self.subTest(kind=kind):
@@ -337,7 +337,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
         self.assertEqual(game_state.napoleondors, 10)
         game_state.gold_cards.pop()
         page._buy_offer(0)
-        self.assertEqual(page.message, "Карта куплена")
+        self.assertEqual(page.message, "Карта куплена: Forward Trading")
         self.assertEqual(page.sold_offer_indexes, {0})
         self.assertEqual(page.napoleondors, 2)
 
@@ -1130,7 +1130,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
         self.assertEqual(game_state.silver_cards, [201, 203, 203])
         self.assertEqual(game_state.napoleondors, 4)
         self.assertEqual(page.sold_offer_indexes, {0})
-        self.assertEqual(page.message, "Серебряная карта добавлена")
+        self.assertEqual(page.message, "Серебряная карта добавлена: Futures")
 
     def test_replication_cancel_does_not_spend_or_add_a_card(self):
         game_state.napoleondors = 6
@@ -1201,7 +1201,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
         self.assertEqual(game_state.gold_cards, [401, 405, 405])
         self.assertEqual(game_state.napoleondors, 4)
         self.assertEqual(page.sold_offer_indexes, {0})
-        self.assertEqual(page.message, "Золотая карта добавлена")
+        self.assertEqual(page.message, "Золотая карта добавлена: Insider")
 
     def test_replication_plus_cancel_does_not_spend_or_duplicate(self):
         game_state.napoleondors = 10
@@ -1724,7 +1724,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
         self.assertEqual(game_state.gold_cards, [405])
         self.assertTrue(game_state.multibagger_bought)
         self.assertEqual(game_state.napoleondors, 15)
-        self.assertEqual(page.message, "Карта добавлена")
+        self.assertEqual(page.message, "Карта добавлена: Insider")
         self.assertFalse(game_state.is_multibagger_offer_available())
 
     def test_multibagger_falls_back_to_all_open_unowned_gold_cards(self):
@@ -1861,6 +1861,25 @@ class ShopTransactionTests(ShopEconomyTestCase):
         self.assertEqual(game_state.napoleondors, 10)
         self.assertEqual(repeated.message, "Compounding уже куплен")
 
+    def test_mirroring_preview_keeps_temporary_drop_uninvested(self):
+        from shop_page import MirroringDeckPage
+
+        with (mock.patch.object(game_state, "shop_deck_cards", [15]),
+              mock.patch.object(game_state, "round_reward_cards", {5: [15]}),
+              mock.patch.object(game_state, "investment_card_bonuses", {15: 1})):
+            cards = [card for card in game_state.build_current_level_deck(5) if card == 15]
+            page = MirroringDeckPage.__new__(MirroringDeckPage)
+            page.card_size = (90, 150)
+            page.card_image_cache = {}
+            page.font_path = ""
+            with (mock.patch.object(page, "_load_image", return_value=mock.Mock()),
+                  mock.patch("shop_page.draw_preview_card_turns"),
+                  mock.patch("shop_page.draw_bid_modifier_text"),
+                  mock.patch("shop_page.draw_preview_card_action") as draw):
+                for card in cards:
+                    page._card_image(card)
+            self.assertEqual([call.args[1] for call in draw.call_args_list], [-3, -2])
+
     def test_investor_is_not_a_random_special_offer_anymore(self):
         with mock.patch.object(game_state.random, "randint", return_value=1):
             offers = game_state.build_shop_special_offer_pool(5)
@@ -1936,7 +1955,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
             self.assertIn(216, game_state.build_license_offer_pool(5))
         self.assertIn(216, game_state.build_license_offer_pool(6))
         self.assertEqual(game_state.get_license_cost(216), 5)
-        self.assertEqual(CARD_NAMES[216], "Набоб")
+        self.assertEqual(CARD_NAMES[216], "Nabob")
         self.assertEqual(
             LICENSE_EFFECT_DESCRIPTIONS[216],
             "Удваивает всю прибыль, полученную за раунд, после применения остальных бонусов.",
@@ -2108,7 +2127,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
 
         game_state.risk_premium_h_rounds = 2
         page = self._shop({"kind": "card", "card_id": 431, "cost": 5})
-        self.assertIn("Текущий бонус карты: +20%", page._offer_description(page.offers[0]))
+        self.assertEqual(CARD_DESCRIPTIONS[431], page._offer_description(page.offers[0]))
 
         cards = {431: {"Type": 5, "Open": 1, "Variable": 20}}
         with mock.patch.object(game_state, "load_cards_config", return_value=cards):
@@ -2232,7 +2251,7 @@ class ShopTransactionTests(ShopEconomyTestCase):
         self.assertNotIn(126, game_state.build_license_offer_pool(3))
         self.assertIn(212, game_state.build_license_offer_pool(3))
         self.assertEqual(game_state.get_license_cost(212), 4)
-        self.assertEqual(CARD_NAMES[212], "Манипуляция")
+        self.assertEqual(CARD_NAMES[212], "Manipulation")
         self.assertNotIn("Шанс попадания в пул", LICENSE_EFFECT_DESCRIPTIONS[212])
 
     def test_legacy_red_manipulation_license_migrates_to_silver_card(self):

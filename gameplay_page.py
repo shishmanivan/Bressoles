@@ -1,6 +1,7 @@
 from runtime_diagnostics import event, game_action, gameplay_event
 from adaptive_page import AdaptivePage, adaptive_draw, draw_modal_shade
 from app_settings import card_information_enabled
+from card_names import card_name
 from localization import translate as _tr
 from newspaper_report import NewspaperReportMixin
 import native_render as pygame
@@ -1396,9 +1397,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                 unit = "забегов"
             status = _tr(f" Осталось: {remaining} {unit}.")
         if special_id == "moratorium" and entry.get("card_id") is not None:
-            card_content = LIFECYCLE_CARD_TOOLTIPS.get(entry.get("card_id"))
-            card_name = card_content[0] if card_content else str(entry.get("card_id"))
-            description = _tr(f"Карта под мораторием: {card_name}.")
+            name = card_name(entry["card_id"])
+            description = _tr(f"Карта под мораторием: {name}.")
         text = f"{label}. {description}{status}".strip()
         if entry.get("purchased_count") is not None:
             count_text = self._get_text("OfferPurchasedCount", "Куплено: {count}")
@@ -4047,6 +4047,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self._start_final_auto_liquidation_animation(
             {
                 "source": source,
+                "sale_percent": sale_percent,
                 "gross_value": gross_value,
                 "proceeds": proceeds,
                 "start_money": int(self.Money),
@@ -6194,7 +6195,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         }
         remaining_quantities = dict(start_quantities)
         total_shares = sum(start_quantities.values())
-        if total_shares <= 10:
+        if max(start_quantities.values()) <= 10:
             self._record_arkwright_stat("none")
             return False
 
@@ -6437,7 +6438,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             if card_id not in (113, 114, 115, 117):  # Bankruptcy crowd.
                 return getattr(self, 'red_card_jump_sound', None)
         elif 400 <= card_id < 500:
-            if card_id not in (405, 409, 411, 412, 415, 420, 432):  # Typewriter price effects.
+            if card_id not in (409, 415, 420, 432):  # Typewriter price effects.
                 return getattr(self, 'gold_card_jump_sound', None)
         return None
 
@@ -7783,6 +7784,29 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                 return True
         return False
 
+    def _forecast_panel_surface(self, panel):
+        surface = pygame.Surface(panel.size, pygame.SRCALPHA)
+        pygame.draw.rect(surface, (244, 235, 211, 248), surface.get_rect(), border_radius=7)
+        pygame.draw.rect(surface, PAPER_COLOR, surface.get_rect(), 3, border_radius=7)
+        return surface
+
+    def _draw_final_rebate(self):
+        anim = self.final_auto_liquidation_animation
+        if anim is None:
+            return
+        panel = pygame.Rect(0, 0, 690, 108)
+        elapsed = pygame.time.get_ticks() - anim["start_time"]
+        progress = min(1.0, max(0.0, elapsed / min(320, anim["duration_ms"])))
+        panel.centerx = SCREEN_WIDTH // 2
+        panel.y = round(-panel.height + (SCREEN_HEIGHT + panel.height) / 2 * (1 - (1 - progress) ** 3))
+        surface = self._forecast_panel_surface(panel)
+        title = self.disclosure_tooltip_title_font.render(_tr("Итоговый эффект Rebate"), True, PAPER_COLOR)
+        rate = f'{anim["sale_percent"]}% ' + _tr("от рыночной стоимости акций")
+        detail = self.boss_round_label_font.render(rate, True, PAPER_COLOR)
+        surface.blit(title, title.get_rect(center=(panel.width // 2, 29)))
+        surface.blit(detail, detail.get_rect(center=(panel.width // 2, 75)))
+        self.screen.blit(surface, panel.topleft)
+
     def _draw_waterloo_forecast(self):
         if getattr(self, "waterloo_preview_movements", None) is None:
             return
@@ -7795,9 +7819,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             if movement.get("source") is None and market in (0, 1, 2) and market not in base_results:
                 base_results[market] = movement.get("type")
         panel = self._waterloo_forecast_rect()
-        surface = pygame.Surface(panel.size, pygame.SRCALPHA)
-        pygame.draw.rect(surface, (244, 235, 211, 248), surface.get_rect(), border_radius=7)
-        pygame.draw.rect(surface, PAPER_COLOR, surface.get_rect(), 3, border_radius=7)
+        surface = self._forecast_panel_surface(panel)
 
         title_text = (
             "Прогноз рыночного броска"
@@ -7936,6 +7958,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         for market, x, y in self._probability_panel_positions:
             self._draw_market_probability_debug(market, x, y)
         self._draw_waterloo_forecast()
+        self._draw_final_rebate()
         self._draw_gameplay_overlays()
 
     def _draw_gameplay_table(self):

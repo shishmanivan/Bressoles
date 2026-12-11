@@ -588,7 +588,7 @@ class LifecycleEffectTests(unittest.TestCase):
         page.active_gold_cards.append(426)
         self.assertEqual(page._get_current_rebate_sale_percent(), 380)
 
-    def test_windfall_hover_shows_the_current_bonus_in_each_view(self):
+    def test_windfall_hover_shows_the_current_bonus_outside_the_shop(self):
         page = self._page(gold=[426])
         page.is_boss_fight = True
         inventory = SilverBlackPage.__new__(SilverBlackPage)
@@ -598,11 +598,17 @@ class LifecycleEffectTests(unittest.TestCase):
             descriptions = [
                 page._get_field_card_tooltip_content(426)[1],
                 inventory._tooltip_content(426, "gold")[1],
-                shop._offer_description({"kind": "card", "card_id": 426}),
+
             ]
             for description in descriptions:
                 self.assertIn("Гарантирует, что красная карта Rebate будет в стартовой руке.", description)
                 self.assertIn(f"Текущий бонус Rebate: +{bonus} п. п.", description)
+            from silver_black_page import CARD_TOOLTIPS, ReplicationGoldPage
+            replication = ReplicationGoldPage.__new__(ReplicationGoldPage)
+            replication.is_boss_fight = False
+            for card_id in (426, 431):
+                self.assertEqual(replication._tooltip_content(card_id, "gold"), CARD_TOOLTIPS[card_id])
+            self.assertEqual(shop._offer_description({"kind": "card", "card_id": 426}), CARD_TOOLTIPS[426][1])
             if bonus < 150:
                 self.assertTrue(page._record_windfall_boss_victory_progress())
 

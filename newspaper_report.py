@@ -1,4 +1,5 @@
 """Result newspaper: factual round journal, localized prose and report navigation."""
+from card_names import card_name
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
@@ -247,12 +248,7 @@ class NewspaperReportMixin(OtherStatsMixin):
                                       for source, value in sources.items() if value > before_sources.get(source, 0)])
 
     def _newspaper_card_name(self, card_id):
-        from gameplay_page import FIELD_CARD_TOOLTIPS
-        try:
-            content = FIELD_CARD_TOOLTIPS.get(int(card_id))
-        except (ValueError, TypeError):
-            content = None
-        return translate(str(content[0])) if content else text('card', id=card_id)
+        return card_name(card_id)
 
     def _newspaper_card_description(self, card_id):
         from gameplay_page import FIELD_CARD_TOOLTIPS

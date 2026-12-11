@@ -800,6 +800,22 @@
     "FR": "Manche contre l’adversaire"
   },
   {
+    "Source": "Итоговый эффект Rebate",
+    "RU": "Итоговый эффект Rebate",
+    "ENG": "Final Rebate effect",
+    "DE": "Endgültiger Rebate-Effekt",
+    "HU": "A Rebate végső hatása",
+    "FR": "Effet final de Rebate"
+  },
+  {
+    "Source": "от рыночной стоимости акций",
+    "RU": "от рыночной стоимости акций",
+    "ENG": "of the shares’ market value",
+    "DE": "des Marktwerts der Aktien",
+    "HU": "a részvények piaci értékéből",
+    "FR": "de la valeur de marché des actions"
+  },
+  {
     "Source": "Прогноз рыночного броска",
     "RU": "Прогноз рыночного броска",
     "ENG": "Market forecast",
@@ -3224,12 +3240,12 @@
     "FR": "Verse le cours actuel de l’action C pour chaque carte Actionnaire jouée."
   },
   {
-    "Source": "Акции растут и падают. Влияйте на рост и падение цен с помощью карт.",
-    "RU": "Акции растут и падают. Влияйте на рост и падение цен с помощью карт.",
-    "ENG": "Stock prices rise and fall. Use cards to influence their direction.",
-    "DE": "Aktienkurse steigen und fallen. Nutze Karten, um ihren Anstieg und Rückgang zu beeinflussen.",
-    "HU": "A részvényárfolyamok emelkednek és esnek. Kártyákkal befolyásolhatod az emelkedésüket és esésüket.",
-    "FR": "Les cours montent et baissent. Utilisez les cartes pour influencer leur évolution."
+    "Source": "Вы начинаете игру с двумя акциями компании А.\nАкции растут и падают. Влияйте на рост и падение цен с помощью карт.",
+    "RU": "Вы начинаете игру с двумя акциями компании А.\nАкции растут и падают. Влияйте на рост и падение цен с помощью карт.",
+    "ENG": "You start the game with two shares of company A.\nStock prices rise and fall. Use cards to influence their direction.",
+    "DE": "Du beginnst das Spiel mit zwei Aktien von Unternehmen A.\nAktienkurse steigen und fallen. Nutze Karten, um ihren Anstieg und Rückgang zu beeinflussen.",
+    "HU": "A játék elején két részvényed van az A vállalatban.\nA részvényárfolyamok emelkednek és esnek. Kártyákkal befolyásolhatod az emelkedésüket és esésüket.",
+    "FR": "Vous commencez la partie avec deux actions de la société A.\nLes cours montent et baissent. Utilisez les cartes pour influencer leur évolution."
   },
   {
     "Source": "Перед последним ходом вы должны обналичить свои акции. Карты, позволяющие автоматически продавать акции на последнем ходу, появятся позже. Пока их нет, продавать акции нужно вручную.",
@@ -4198,5 +4214,61 @@
     "DE": "Das Fenster mit den Zahnrädern ist die Spiel-Engine. Ändere darin nichts, wenn du dich damit nicht auskennst.",
     "HU": "A fogaskerekes ablak a játék motorja. Ne változtass benne semmin, ha nem értesz hozzá.",
     "FR": "La fenêtre à engrenages est le moteur du jeu. Ne modifiez rien si vous ne vous y connaissez pas."
+  },
+  {
+    "Source": "Карта удалена: {v0}",
+    "RU": "Карта удалена: {v0}",
+    "ENG": "Card removed: {v0}",
+    "DE": "Karte entfernt: {v0}",
+    "HU": "Kártya eltávolítva: {v0}",
+    "FR": "Carte retirée: {v0}"
+  },
+  {
+    "Source": "Карта добавлена: {v0}",
+    "RU": "Карта добавлена: {v0}",
+    "ENG": "Card added: {v0}",
+    "DE": "Karte hinzugefügt: {v0}",
+    "HU": "Kártya hozzáadva: {v0}",
+    "FR": "Carte ajoutée: {v0}"
+  },
+  {
+    "Source": "Карта продублирована: {v0}",
+    "RU": "Карта продублирована: {v0}",
+    "ENG": "Card duplicated: {v0}",
+    "DE": "Karte kopiert: {v0}",
+    "HU": "Kártya lemásolva: {v0}",
+    "FR": "Carte dupliquée: {v0}"
+  },
+  {
+    "Source": "Серебряная карта добавлена: {v0}",
+    "RU": "Серебряная карта добавлена: {v0}",
+    "ENG": "Silver card added: {v0}",
+    "DE": "Silberkarte hinzugefügt: {v0}",
+    "HU": "Ezüstkártya hozzáadva: {v0}",
+    "FR": "Carte argentée ajoutée: {v0}"
+  },
+  {
+    "Source": "Золотая карта добавлена: {v0}",
+    "RU": "Золотая карта добавлена: {v0}",
+    "ENG": "Gold card added: {v0}",
+    "DE": "Goldkarte hinzugefügt: {v0}",
+    "HU": "Aranykártya hozzáadva: {v0}",
+    "FR": "Carte dorée ajoutée: {v0}"
+  },
+  {
+    "Source": "Карта куплена: {v0}",
+    "RU": "Карта куплена: {v0}",
+    "ENG": "Card purchased: {v0}",
+    "DE": "Karte gekauft: {v0}",
+    "HU": "Kártya megvásárolva: {v0}",
+    "FR": "Carte achetée: {v0}"
+  },
+  {
+    "Source": "Opportunity",
+    "RU": "Возможность",
+    "ENG": "Opportunity",
+    "DE": "Gelegenheit",
+    "HU": "Lehetőség",
+    "FR": "Opportunité"
   }
 ]

@@ -443,6 +443,21 @@ def get_level_run_losses(level_number, path=None):
     )
 
 
+def get_price_cut_qualifying_losses(level_number, path=None):
+    """Skip only the first two ordinary rounds before the first boss."""
+    return sum(
+        max(0, _to_int(row.get("Поражения")))
+        for row in _read_rows(path)
+        if row.get("Уровень") == str(int(level_number))
+        and row.get("Раунд") == LEVEL_RUN_LOSS_STAGE_LABEL
+        and (
+            str(row.get("БоссНомер") or "").startswith("B")
+            or _to_int(row.get("БоссНомер")) >= 3
+            or _to_number(row.get("ПорядковыйРаунд")) >= 3
+        )
+    )
+
+
 def _read_rows(path=None):
     target_path = _get_active_stats_file(path)
     if _pending_rows is not None and target_path in _pending_rows:

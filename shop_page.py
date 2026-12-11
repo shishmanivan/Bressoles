@@ -2,6 +2,8 @@ from gameplay_pause import PauseMenuMixin
 from adaptive_page import AdaptivePage, adaptive_draw
 from app_settings import card_information_enabled
 from next_button import create_next_button, draw_ornate_action
+from gameplay_deck import get_card_investment_bonus
+from card_names import CARD_NAMES, card_name
 from localization import get_language, translate as _tr
 import os
 import sys
@@ -10,7 +12,7 @@ from gameplay_hand_hover import HAND_HOVER_SCALE
 import native_render as pygame
 
 import game_state
-from game_stats import get_level_run_losses
+from game_stats import get_price_cut_qualifying_losses
 from deck_view import CARD_SIZE, deck_layout, draw_grid, draw_panel, draw_scrollbar, panel_rect
 import profile_manager
 from asset_loaders import load_scaled_image
@@ -35,7 +37,6 @@ from silver_black_page import (
     CARD_TOOLTIPS,
     ReplicationGoldPage,
     ReplicationSilverPage,
-    windfall_tooltip_description,
 )
 
 
@@ -189,66 +190,6 @@ CARD_DESCRIPTIONS = {
     409: "Momentum: после случайного роста или падения акция повторяет то же движение ещё раз.",
 }
 
-CARD_NAMES = {
-    225: "Stop-Loss",
-    222: "Flash Sale −10%",
-    223: "Flash Sale −20%",
-    224: "Flash Sale −40%",
-    304: "25%",
-    305: "100%",
-    126: "25%",
-    221: "25%",
-    118: "BID 10",
-    119: "BID 20",
-    120: "BID 30",
-    121: "BID 50",
-    122: "BID 100",
-    123: "Parity",
-    124: "Accumulation",
-    125: "Breakout",
-    212: "Манипуляция",
-    213: "Concentration",
-    110: "Рибейт",
-    111: "Снижение долга",
-    112: "Ролловер",
-    113: "Банкротство A",
-    114: "Банкротство B",
-    115: "Банкротство C",
-    116: "Продление",
-    201: "Рибейт",
-    202: "Фьючерс",
-    203: "Фьючерс",
-    204: "Контанго",
-    205: "Controlling Stake",
-    206: "Корзинная торговля",
-    207: "Форвардная торговля",
-    208: "Ролловер",
-    209: "Frugality",
-    210: "Catalyst",
-    211: "Short Seller",
-    214: "Грант",
-    215: "Вексель",
-    216: "Набоб",
-    217: "Облигация",
-    218: "Облигация",
-    219: "Облигация",
-    220: "Страхование",
-    17: "Рост",
-    18: "Рост",
-    20: "Regulation",
-    21: "Regulation",
-    22: "Blue Chips",
-    23: "Copy Left",
-    24: "Copy Right",
-    117: "Крах",
-    401: "Медведь",
-    402: "Форвардная торговля",
-    403: "Грант",
-    404: "Flat",
-    405: "Insider",
-    406: "Gambling",
-}
-
 CARD_DESCRIPTIONS.update(
     {
         407: "Продаёт акции за 130% от их стоимости. Каждый раз, когда акции A падают, это число увеличивается ещё на 2%.",
@@ -282,53 +223,6 @@ CARD_DESCRIPTIONS.update(
         435: "Добавляет 4% к итоговому эффекту Rebate если сыграна только одна карта за ход и 2% если сыграно только две карты",
     }
 )
-CARD_NAMES.update(
-    {
-        407: "Rebate",
-        408: "Hedger",
-        409: "Momentum",
-        410: "Uptrend",
-        411: "Spoofing",
-        412: "Spoofing+",
-        413: "Shakeout",
-        414: "Catalyst",
-        415: "Surge",
-        416: "Sideway",
-        417: "Positioning",
-        418: "Positioning+",
-        419: "Continuation",
-        420: "Advance",
-        421: "Issue Price",
-        422: "Markdown",
-        423: "Stewardship",
-        424: "Volatility",
-        425: "Volatility+",
-        426: "Windfall",
-        427: "Disclosure",
-        428: "Full Deployment",
-        429: "Concentration",
-        430: "Waterloo",
-        431: "Risk Premium",
-        432: "Selling Pressure",
-        433: "Downside Risk",
-        434: "Shareholder Base",
-        435: "Efficiency",
-        436: "Golden Stake",
-        437: "Cash Yield",
-        438: "25%",
-        439: "Shareholder Value",
-        440: "Standardization",
-        441: "Overvaluation",
-        442: "Leverage",
-        443: "Uplift",
-        444: "Uplift+",
-        445: "Strategic Default",
-        446: "Dividend",
-        448: "Allowance",
-        447: "Amplification",
-    }
-)
-
 LICENSE_EFFECT_DESCRIPTIONS = {
     225: "Перед банкротством или биржевым крахом продаёт затронутые акции по цене до падения.",
     126: "Никто не знает, что эта карта делает.",
@@ -425,7 +319,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             and not profile_manager.load_profile(profile_slot).get("level3_shop_visited", False)
         )
         self.level_run_losses = (
-            get_level_run_losses(self.level_number, profile_manager.get_stats_file(profile_slot))
+            get_price_cut_qualifying_losses(self.level_number, profile_manager.get_stats_file(profile_slot))
             if profile_slot and game_state.is_price_cut_offer_available(self.level_number) else 0
         )
         run_state = game_state.boss_progress.setdefault(self.level_number, game_state.new_boss_progress_state())
@@ -760,7 +654,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
     def _offer_label(self, offer):
         if offer.get("kind") in ("card", "license"):
             card_id = int(offer.get("card_id", 0) or 0)
-            name = CARD_NAMES.get(card_id, f"Карта {card_id}")
+            name = card_name(card_id)
             if offer.get("kind") == "license":
                 return name
             return name
@@ -833,26 +727,18 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
     def _offer_description(self, offer):
         if offer.get("kind") == "license":
             card_id = int(offer.get("card_id", 0) or 0)
-            card_name = CARD_NAMES.get(card_id, f"Карта {card_id}")
+            name = card_name(card_id)
             effect_text = LICENSE_EFFECT_DESCRIPTIONS.get(
                 card_id,
                 "Добавляет эту карту в пул будущих забегов.",
             )
             return (
-                f"Открывает карту {card_name}: теперь она может появляться "
+                f"Открывает карту {name}: теперь она может появляться "
                 f"в следующих забегах. {effect_text}"
             )
         if offer.get("kind") == "card":
             card_id = int(offer.get("card_id", 0) or 0)
-            if card_id == game_state.WINDFALL_CARD_ID:
-                return windfall_tooltip_description()
-            description = CARD_DESCRIPTIONS.get(card_id, f"Добавляет карту {card_id} в вашу колоду.")
-            if card_id == 431:
-                description = (
-                    f"{description} Текущий бонус карты: "
-                    f"+{game_state.get_risk_premium_card_bonus_percent()}%."
-                )
-            return description
+            return CARD_DESCRIPTIONS.get(card_id, f"Добавляет карту {card_name(card_id)} в вашу колоду.")
         if offer.get("kind") == "investment":
             return INVESTMENT_DESCRIPTION.format(
                 amount=game_state.get_investment_upgrade_amount()
@@ -1184,10 +1070,10 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             elif purchase.status == "unavailable":
                 self.message = "Карта недоступна"
             elif offer["kind"] == "card":
-                self.message = "Карта куплена" if purchase.purchased else "Карта уже куплена"
+                self.message = f"Карта куплена: {card_name(purchase.card_id)}" if purchase.purchased else "Карта уже куплена"
             elif purchase.purchased:
                 card_id = purchase.card_id
-                self.message = f"Лицензия куплена: {CARD_NAMES.get(card_id, f'Карта {card_id}')}"
+                self.message = f"Лицензия куплена: {card_name(card_id)}"
             else:
                 self.message = "Лицензия уже куплена"
             return
@@ -1240,7 +1126,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             self._charge_offer(cost)
             self._sync_balance()
             self.sold_offer_indexes.add(index)
-            self.message = f"Мораторий: {CARD_NAMES.get(selected_card, selected_card)}. Осталось: 20 забегов."
+            self.message = f"Мораторий: {card_name(selected_card)}. Осталось: 20 забегов."
             return
         if special_id == "delisting":
             selected_card = DelistingDeckPage(getattr(self, "viewport", self.screen), self.font_path, self.level_number).run()
@@ -1251,7 +1137,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
                 self._charge_offer(cost)
                 self._sync_balance()
                 self.sold_offer_indexes.add(index)
-                self.message = "Карта удалена"
+                self.message = f"Карта удалена: {card_name(selected_card)}"
             return
 
         if special_id == "trader":
@@ -1286,7 +1172,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             self._charge_offer(cost)
             self._sync_balance()
             self.sold_offer_indexes.add(index)
-            cards_text = ", ".join(str(card_id) for card_id in received_cards)
+            cards_text = ", ".join(card_name(card_id) for card_id in received_cards)
             self.message = f"Получены карты: {cards_text}"
             return
 
@@ -1384,7 +1270,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             self._charge_offer(cost)
             self._sync_balance()
             self.sold_offer_indexes.add(index)
-            self.message = "Карта добавлена"
+            self.message = f"Карта добавлена: {card_name(awarded_card)}"
             return
 
         if special_id == "variance":
@@ -1512,7 +1398,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             self._charge_offer(cost)
             self._sync_balance()
             self.sold_offer_indexes.add(index)
-            self.message = "Серебряная карта добавлена"
+            self.message = f"Серебряная карта добавлена: {card_name(selected_card)}"
             return
 
         if special_id == "replication_plus":
@@ -1535,7 +1421,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             self._charge_offer(cost)
             self._sync_balance()
             self.sold_offer_indexes.add(index)
-            self.message = "Золотая карта добавлена"
+            self.message = f"Золотая карта добавлена: {card_name(selected_card)}"
             return
 
         if special_id == "mirroring":
@@ -1557,7 +1443,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             self._charge_offer(cost)
             self._sync_balance()
             self.sold_offer_indexes.add(index)
-            self.message = "Карта продублирована"
+            self.message = f"Карта продублирована: {card_name(selected_card)}"
             return
 
         if special_id == "retention":
@@ -2097,7 +1983,7 @@ class DeckCardPage(AdaptivePage):
             normalized = int(card_id)
         except (TypeError, ValueError):
             return None
-        investment_bonus = game_state.get_investment_bonus(normalized)
+        investment_bonus = get_card_investment_bonus(card_id)
         cache_key = (normalized, investment_bonus)
         if cache_key in self.card_image_cache:
             return self.card_image_cache[cache_key]
@@ -2162,7 +2048,7 @@ class DeckCardPage(AdaptivePage):
         if normalized in CARD_TOOLTIPS:
             return CARD_TOOLTIPS[normalized]
         return (
-            CARD_NAMES.get(normalized, f"Карта {normalized}"),
+            card_name(normalized),
             CARD_DESCRIPTIONS.get(normalized, "Описание эффекта этой карты пока не задано."),
         )
 
@@ -2252,7 +2138,7 @@ class DeckCardPage(AdaptivePage):
         self.present()
 
     def confirm_message(self, card_id):
-        return f"Карта {card_id}?"
+        return f"Карта {card_name(card_id)}?"
 
     def _is_selectable(self, card):
         return True
@@ -2353,7 +2239,7 @@ class DelistingDeckPage(DeckCardPage):
         return not game_state.is_rebate_protected_by_windfall(card)
 
     def confirm_message(self, card_id):
-        return f"Удалить карту {card_id}?"
+        return f"Удалить карту {card_name(card_id)}?"
 
 
 class MoratoriumDeckPage(DeckCardPage):
@@ -2362,7 +2248,7 @@ class MoratoriumDeckPage(DeckCardPage):
     empty_text = "Нет доступных карт"
     confirm_text = "Выбрать"
     def confirm_message(self, card_id):
-        return f"Исключить {CARD_NAMES.get(card_id, card_id)} на 20 забегов?"
+        return f"Исключить {card_name(card_id)} на 20 забегов?"
 
 
 class MirroringDeckPage(DeckCardPage):
@@ -2380,7 +2266,7 @@ class MirroringDeckPage(DeckCardPage):
         )
 
     def confirm_message(self, card_id):
-        return f"Дублировать карту {int(card_id)}?"
+        return f"Дублировать карту {card_name(card_id)}?"
 
 
 class RetentionDeckPage(DeckCardPage):
@@ -2395,7 +2281,7 @@ class RetentionDeckPage(DeckCardPage):
         super().__init__(screen, font_path, level_number=1, deck=cards)
 
     def confirm_message(self, card_id):
-        return f"Сохранить карту {int(card_id)}?"
+        return f"Сохранить карту {card_name(card_id)}?"
 
 
 class InvestmentDeckPage(DeckCardPage):
@@ -2413,7 +2299,7 @@ class InvestmentDeckPage(DeckCardPage):
         )
 
     def confirm_message(self, card_id):
-        return f"Усилить карту {card_id}?"
+        return f"Усилить карту {card_name(card_id)}?"
 
 
 class TraderDeckPage(DeckCardPage):

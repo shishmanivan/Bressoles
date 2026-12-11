@@ -58,9 +58,10 @@ class FrenchLocalizationTests(unittest.TestCase):
         set_language('FR')
         for name in names:
             self.assertNotRegex(translate(name),'[А-Яа-яЁё]')
-            if name not in invariant:self.assertNotEqual(translate(name),name,name)
+            if name in CARD_NAMES.values():self.assertEqual(translate(name),name)
+            elif name not in invariant:self.assertNotEqual(translate(name),name,name)
         for text in descriptions:self.assertNotRegex(translate(text),'[А-Яа-яЁё]')
-        self.assertEqual(translate('Standardization'),'Standardisation')
+        self.assertEqual(translate('Standardization'),'Standardization')
         self.assertEqual(translate('Карта усилена на 3'),'Carte renforcée de 3')
         for code,expected in [('FR','Manche 2 sur 5'),('ENG','Round 2 of 5'),('FR','Manche 2 sur 5')]:
             set_language(code);self.assertEqual(translate('Раунд 2 из 5'),expected)

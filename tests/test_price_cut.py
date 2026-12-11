@@ -7,7 +7,7 @@ from unittest import mock
 
 import game_state
 import profile_manager
-from game_stats import get_level_run_losses
+from game_stats import get_price_cut_qualifying_losses, get_level_run_losses
 from round_page import RoundPage
 from shop_page import ShopPage
 from gameplay_collection_views import offer_status
@@ -138,6 +138,24 @@ class PriceCutTests(unittest.TestCase):
             self.assertEqual(get_level_run_losses(5, path), 4)
             self.assertEqual(get_level_run_losses(4, path), 9)
             self.assertEqual(get_level_run_losses(6, path), 0)
+
+    def test_assistance_skips_only_first_two_opening_rounds(self):
+        stages = [
+            ("1", "1", False), ("2", "2", False),
+            ("3", "3", True), ("4", "3.5", True),
+            ("B1", "2", True), ("1", "5", True),
+            ("2", "6", True), ("B2", "8", True),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stats.csv"
+            for stage, ordinal, qualifies in stages:
+                with self.subTest(stage=stage, ordinal=ordinal):
+                    with path.open("w", encoding="utf-8-sig", newline="") as output:
+                        writer = csv.writer(output, delimiter=";")
+                        writer.writerow(["Уровень", "БоссНомер", "ПорядковыйРаунд",
+                                         "Раунд", "Поражения"])
+                        writer.writerow([5, stage, ordinal, "Поражение забега", 1])
+                    self.assertEqual(get_price_cut_qualifying_losses(5, path), int(qualifies))
 
     def test_random_pool_and_screening_exclude_price_cut_on_all_levels(self):
         game_state.price_cut_assistance_shown_levels = set(range(1, 7))

@@ -176,6 +176,15 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
             bosses_cfg_value = level_cfg.get("Bosses")
         self.bosses_required = bosses_cfg_value if bosses_cfg_value and bosses_cfg_value > 0 else 1
 
+        # Keep the normal H position when the boss hides the lower difficulties.
+        layout_goals = self.base_button_goals if self.hard_rounds_only else self.button_goals
+        self.button_base_rects = build_round_button_base_rects(
+            layout_goals,
+            {"e": self.button_e, "m": self.button_m, "h": self.button_h},
+        )
+        if self.hard_rounds_only:
+            self.button_base_rects.update(e=None, m=None)
+
         if self.level_number != 2:
             if self.button_goals["e"] is None:
                 self.button_e = None
@@ -187,10 +196,6 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
         self.button_e_rect = None
         self.button_m_rect = None
         self.button_h_rect = None
-        self.button_base_rects = build_round_button_base_rects(
-            self.button_goals,
-            {"e": self.button_e, "m": self.button_m, "h": self.button_h},
-        )
         self._refresh_button_rects()
 
         self.popup_image = round_page_assets["popup_image"]

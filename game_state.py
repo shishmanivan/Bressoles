@@ -2433,6 +2433,7 @@ def build_permanent_level_deck(level_number):
         removed_deck_cards_by_level,
         shop_deck_cards,
         [],
+        get_active_investment_card_bonuses(),
     )
 
 
@@ -2538,7 +2539,7 @@ def get_current_gain_drop_deck_cards(level_number):
         if not is_investment_eligible_card(normalized) or normalized in seen:
             continue
         seen.add(normalized)
-        result.append(normalized)
+        result.append(card_id)
     return result
 
 

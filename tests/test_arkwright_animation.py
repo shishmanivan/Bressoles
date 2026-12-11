@@ -53,6 +53,16 @@ class ArkwrightAnimationTests(unittest.TestCase):
                 page._finish_turn_after_arkwright_share_theft.assert_called_once_with()
                 page._record_arkwright_stat.assert_called_once()
 
+    def test_theft_requires_more_than_ten_shares_of_one_type(self):
+        for quantities in ((10, 10, 10), (10, 1, 0), (11, 0, 0), (0, 11, 0), (0, 0, 11)):
+            with self.subTest(quantities=quantities):
+                page = self.make_page(quantities)
+                with mock.patch("gameplay_page.random.random", return_value=0) as roll:
+                    started = page._apply_boss_share_theft_if_needed()
+                eligible = 11 in quantities
+                self.assertEqual(started, eligible)
+                self.assertEqual(roll.call_count, int(eligible))
+
     def test_turn_and_result_wait_without_rolling_theft_again(self):
         page = self.make_page()
         with (
