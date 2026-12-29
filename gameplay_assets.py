@@ -159,6 +159,7 @@ def load_gameplay_core_assets(screen_width, screen_height):
         os.path.join("Sounds", "cash-register.mp3"),
         "WARNING: cash-register.mp3 not found at",
     )
+    assets["little_sale_sound"] = load_sound(os.path.join("Sounds", "Little Sale.wav"))
     assets["alarm_sound"] = _load_sound(os.path.join("Sounds", "Alarm.wav"), "WARNING: Alarm.wav not found at")
     assets["card_placing_sound"] = load_card_placing_sound()
     assets["card_hover_sound"] = load_card_hover_sound()

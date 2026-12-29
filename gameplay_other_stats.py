@@ -14,6 +14,8 @@ class OtherStatsMixin:
     def _init_other_stats(self):
         slot = getattr(self, "profile_slot", None)
         profile = profile_manager.load_profile(slot) if slot and not self.test_mode else {}
+        # The lifetime profile determines the policy even after a new run starts.
+        self.exclude_forced_rolls = (profile.get("market_roll_stats") or {}).get("version", 1) >= 3
         self.other_stats_enabled = profile.get("other_stats") is not None
         self.other_stats_lifecycle_enabled = profile.get("lifecycle_card_stats") is not None
         self.other_stats_lifecycle_committed = False

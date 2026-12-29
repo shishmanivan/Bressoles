@@ -6,6 +6,7 @@ from game_data import (
     get_level3_goal,
     get_level4_goal,
     get_level5_goal,
+    get_level7_goal,
     load_levels_config,
     load_rewards_config,
 )
@@ -22,6 +23,7 @@ from gameplay_price_helpers import (
     build_stock_price_animation_queue,
 )
 from gameplay_winlose import resolve_win_lose_state
+from round_page_helpers import refresh_button_goals_for_round, resolve_boss_goal, resolve_initial_button_goals
 
 
 class DummyGameplay:
@@ -97,6 +99,23 @@ class LevelAndGoalRulesTests(unittest.TestCase):
             ],
         )
 
+    def test_level_seven_apper_boosts_each_goal_once(self):
+        for apper in (False, True):
+            args = dict(level_number=7, boss_selection=0, defeated_count=0, is_apper_boss=apper,
+                        get_level2_goal=get_level2_goal, get_level3_goal=get_level3_goal,
+                        get_level4_goal=get_level4_goal, apper_goal_boost=apper_goal_boost)
+            goals = resolve_initial_button_goals(level_cfg={}, **args)
+            for number in range(1, 4):
+                base = {key: get_level7_goal(number, key, 0) for key in "emh"}
+                expected = {key: apper_goal_boost(value) for key, value in base.items()} if apper else base
+                if number == 1:
+                    self.assertEqual(goals, expected)
+                goals = refresh_button_goals_for_round(current_round=number, button_goals=goals, **args)
+                self.assertEqual(goals, expected)
+            boss = get_level7_goal(None, "e", 0, True)
+            self.assertEqual(resolve_boss_goal(boss_index=0, boss_goals={}, **args),
+                             apper_goal_boost(boss) if apper else boss)
+
     def test_apper_goal_is_rounded_up_to_tens(self):
         self.assertEqual(apper_goal_boost(50), 70)
         self.assertEqual(apper_goal_boost(120), 160)
@@ -109,12 +128,23 @@ class LevelAndGoalRulesTests(unittest.TestCase):
             4: (4, "EMH"),
             5: (4, "EMH"),
             6: (4, "EMH"),
+            7: (4, "EMH"),
         }
         for level, (maximum_round, difficulties) in expected_coverage.items():
             for round_number in range(1, maximum_round + 1):
                 for difficulty in difficulties:
                     with self.subTest(level=level, round=round_number, difficulty=difficulty):
                         self.assertIn((level, round_number, difficulty), rewards)
+
+    def test_level_seven_matches_level_six_reward_cards_and_popup_text(self):
+        rewards = load_rewards_config()
+        for round_number in range(1, 5):
+            for difficulty in "EMH":
+                with self.subTest(round=round_number, difficulty=difficulty):
+                    self.assertEqual(
+                        rewards[7, round_number, difficulty],
+                        rewards[6, round_number, difficulty],
+                    )
 
 
 class MarketRulesTests(unittest.TestCase):

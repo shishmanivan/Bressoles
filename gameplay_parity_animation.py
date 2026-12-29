@@ -4,6 +4,18 @@ import native_render as pygame
 DURATION_MS = 550
 
 
+def market_label(font, delta, color):
+    # The game's display font has an empty "+" glyph.
+    if delta > 0 and not font.render("+", True, color).get_bounding_rect().width:
+        label = font.render(f"-{delta}", True, color)
+        bar = font.render("-", True, color).get_bounding_rect()
+        stroke = pygame.Rect(0, 0, bar.height, bar.width)
+        stroke.center = bar.center
+        pygame.draw.rect(label, color, stroke)
+        return label
+    return font.render(f"{delta:+}", True, color)
+
+
 def start(page, *, payout=None):
     page.parity_animation = {'start_time': pygame.time.get_ticks(), 'elapsed': 0}
     if payout is not None:

@@ -199,7 +199,7 @@ CARD_TOOLTIPS.update(
     {
         407: (
             "Rebate",
-            "Продаёт акции за 130% от их стоимости. Каждый раз, когда акции A падают, это число увеличивается ещё на 2%.",
+            "Продаёт акции за 130% их стоимости. Каждое падение акций A добавляет 2 процентных пункта до конца забега.",
         ),
         408: (
             "Hedger",
@@ -342,7 +342,7 @@ CARD_TOOLTIPS.update(
         ),
         435: (
             "Efficiency",
-            "Добавляет 4% к итоговому эффекту Rebate если сыграна только одна карта за ход и 2% если сыграно только две карты",
+            "За ход с одной картой или без карт добавляет 4% к эффекту Rebate, с двумя картами — 2%. Бонус накапливается до конца забега.",
         ),
         434: (
             "Shareholder Base",
@@ -352,11 +352,31 @@ CARD_TOOLTIPS.update(
 )
 
 
+def current_rebate_description(description, value, *, multiplier=False):
+    if not value:
+        return description
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    amount = f"{value}×" if multiplier else f"{value}%"
+    detail = f"Сейчас {amount}"
+    return f"{description} {detail}"
+
+
+def current_run_rebate_description(card_id, description):
+    if card_id == 407 and game_state.rebate_a_fall_bonus_percent:
+        return current_rebate_description(description, 130 + game_state.rebate_a_fall_bonus_percent)
+    if card_id == 435:
+        return current_rebate_description(description, game_state.efficiency_bonus_percent)
+    if card_id == 441:
+        return current_rebate_description(description, game_state.get_overvaluation_multiplier(), multiplier=True)
+    if card_id == 445:
+        return current_rebate_description(description, 1 + game_state.strategic_default_plays / 2, multiplier=True)
+    return description
+
+
 def windfall_tooltip_description():
     description = CARD_TOOLTIPS[game_state.WINDFALL_CARD_ID][1]
-    bonus = game_state.get_windfall_card_bonus_percent()
-    detail = f"Текущий бонус Rebate: +{bonus} п. п."
-    return f"{description} {detail}"
+    return current_rebate_description(description, game_state.get_windfall_card_bonus_percent())
 
 
 class SilverBlackPage(AdaptivePage):
@@ -894,10 +914,9 @@ class SilverBlackPage(AdaptivePage):
                 bonus = game_state.get_risk_premium_card_bonus_percent()
                 if getattr(self, "difficulty", None) == "h" and not self.is_boss_fight:
                     bonus += game_state.RISK_PREMIUM_REBATE_BONUS_PER_H_ROUND
-                description = (
-                    f"{description} Текущий бонус карты: "
-                    f"+{bonus}%."
-                )
+                description = current_rebate_description(description, bonus)
+            elif self.show_current_card_bonuses:
+                description = current_run_rebate_description(normalized, description)
             if self._is_turn_extension_blocked(normalized):
                 description = f"Босс запрещает продлевать раунд картами. {description}"
             elif self._is_card_disabled(normalized):

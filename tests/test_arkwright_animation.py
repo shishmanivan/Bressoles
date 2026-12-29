@@ -25,7 +25,6 @@ class ArkwrightAnimationTests(unittest.TestCase):
                 page = self.make_page()
                 with (
                     mock.patch("gameplay_page.random.random", return_value=roll),
-                    mock.patch("gameplay_page.random.randint", return_value=1),
                     mock.patch("gameplay_page.pygame.time.get_ticks", return_value=0),
                 ):
                     self.assertTrue(page._apply_boss_share_theft_if_needed())
@@ -51,7 +50,15 @@ class ArkwrightAnimationTests(unittest.TestCase):
                 self.assertEqual(page.Money, 17)
                 self.assertEqual(page._get_boss_effect_pulse_scale(), 1)
                 page._finish_turn_after_arkwright_share_theft.assert_called_once_with()
-                page._record_arkwright_stat.assert_called_once()
+                self.assertEqual(page._record_arkwright_stat.call_count, 3)
+
+    def test_independent_company_rolls_and_protected_small_holding(self):
+        page = self.make_page((20, 20, 10))
+        with mock.patch("gameplay_page.random.random", side_effect=[0, 0.8]) as roll:
+            self.assertTrue(page._apply_boss_share_theft_if_needed())
+        self.assertEqual(roll.call_count, 2)
+        self.assertEqual(page.arkwright_share_theft_animation["target_quantities"],
+                         {"Aquantity": 2, "Bquantity": 20, "Cquantity": 10})
 
     def test_theft_requires_more_than_ten_shares_of_one_type(self):
         for quantities in ((10, 10, 10), (10, 1, 0), (11, 0, 0), (0, 11, 0), (0, 0, 11)):
@@ -73,7 +80,7 @@ class ArkwrightAnimationTests(unittest.TestCase):
             page._finalize_turn_resolution()
             page._check_win_lose()
             self.assertFalse(page._apply_boss_share_theft_if_needed())
-        roll.assert_called_once_with()
+        self.assertEqual(roll.call_count, 3)
         page._finish_turn_after_arkwright_share_theft.assert_not_called()
         with mock.patch("gameplay_page.pygame.time.get_ticks", return_value=1500):
             page.update_arkwright_share_theft_animation()

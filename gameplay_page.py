@@ -35,6 +35,7 @@ from boss_logic import (
 from card_catalog import (
     BID_CARD_VALUES,
     BLUE_CHIPS_CARD_ID,
+    RISK_CARD_ID,
     MARKET_COPY_OFFSETS,
     MARKET_COPY_CARD_IDS,
     CATALYST_PERCENTAGE_POINTS,
@@ -169,9 +170,10 @@ from shared_utils import _clamp_dt_seconds, move_towards, wrap_text
 from silver_black_page import (
     CARD_TOOLTIPS as LIFECYCLE_CARD_TOOLTIPS,
     is_markdown_effective_for_round,
-    windfall_tooltip_description,
+    current_rebate_description,
+    current_run_rebate_description,
 )
-from shop_page import SPECIAL_ASSETS as SHOP_SPECIAL_ASSETS
+from shop_page import SPECIAL_ASSETS as SHOP_SPECIAL_ASSETS, reroll_images
 from shop_page import SPECIAL_DESCRIPTIONS as SHOP_SPECIAL_DESCRIPTIONS
 
 
@@ -184,6 +186,7 @@ WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 DROP_TARGET_COLOR = (157, 127, 91)
 PAPER_COLOR = (83, 76, 70)
+MARKET_MOVEMENT_SOURCES = (None, "selling_pressure", "insider", "spoofing")
 
 FIELD_CARD_TOOLTIPS = {
     126: ("25%", "Никто не знает, что эта карта делает."),
@@ -201,6 +204,7 @@ FIELD_CARD_TOOLTIPS = {
     18: ("Gain ×2", "Умножает цену выбранной акции на 2 в течение 2 ходов."),
     20: ("Regulation", "Случайное движение выбранной акции будет Flat в течение 2 ходов."),
     21: ("Regulation", "Случайное движение выбранной акции будет Flat в течение 3 ходов."),
+    25: ("Risk", "Всегда приходит в стартовой руке. С вероятностью 80% увеличит цену в два раза, с вероятностью 20% уменьшит цену в два раза. Можно использовать только на первом, втором и третьем ходах."),
     22: ("Blue Chips", "Выбранные акции никогда не будут падать. Никакие карты не смогут опустить их цену. Всегда приходит в стартовой руке."),
     23: ("Copy Left", "После End Turn, в порядке очереди карт, один раз копирует цену, шаг роста/падения и вероятности падения, роста и флэта рынка слева. До конца хода можно перемещать. Играется на B или C."),
     24: ("Copy Right", "После End Turn, в порядке очереди карт, один раз копирует цену, шаг роста/падения и вероятности падения, роста и флэта рынка справа. До конца хода можно перемещать. Играется на A или B."),
@@ -229,14 +233,7 @@ DISCLOSURE_CARD_TOOLTIPS = {
         "Golden Stocks",
         "В конце победного раунда может дать случайную редкую золотую карту. После неудачи шанс увеличивается на 2 процентных пункта; в новом забеге сбрасывается до 15%.",
     ),
-    407: (
-        "Rebate",
-        "Продаёт акции дороже их стоимости. Каждое падение акций A увеличивает процент продажи ещё на 2 пункта.",
-    ),
-    410: (
-        "Uptrend",
-        "Добавляет к эффекту Rebate по 2 процентных пункта за каждый целый имеющийся наполеондор.",
-    ),
+    407: FIELD_CARD_TOOLTIPS[407],
     430: (
         "Waterloo",
         "Показывает следующий рыночный бросок и позволяет переиграть текущий ход.",
@@ -451,8 +448,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         if active_gold_cards is not None:
             game_state.set_active_gold_cards(self.active_gold_cards)
         self.insider_c_growth_turns_remaining = 2 if self._count_active_silver_card(405) > 0 else 0
-        self.rebate_a_fall_bonus_percent = 0
-        self.efficiency_bonus_percent = 0
+        self.rebate_a_fall_bonus_percent = game_state.rebate_a_fall_bonus_percent
+        self.efficiency_bonus_percent = game_state.efficiency_bonus_percent
         self.efficiency_last_recorded_day = None
         self.cash_yield_last_applied_day = None
         self.percent_puzzle_completed_day = None
@@ -548,6 +545,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self.menu_sound = gameplay_assets["menu_sound"]
         self.typewriter_sound = gameplay_assets["typewriter_sound"]
         self.cash_register_sound = gameplay_assets.get("cash_register_sound")
+        self.little_sale_sound = gameplay_assets.get("little_sale_sound")
         self.alarm_sound = gameplay_assets.get("alarm_sound")
         self.card_placing_sound = gameplay_assets.get("card_placing_sound")
         self.card_hover_sound = gameplay_assets.get("card_hover_sound")
@@ -714,6 +712,10 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         # Bottom area: 3 slots exists in UI but Type=2 must NOT use it
         self.side_cards_top = [None] * 6
         self.side_cards_bottom = [None] * 3
+        self.lifecycle_expanded = False
+        self.lifecycle_toggle_rect = None
+        self.lifecycle_panel_rect = None
+        self.lifecycle_icons = {}
         # Original hand slot for each side card (top area only): {slot: hand_index}
         self.side_card_origins_top = {}
         # Locked state for side cards after end turn (top area only): {slot: bool}
@@ -843,6 +845,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self.bankruptcy_animations = {}
         self.bankruptcy_sequence_queue = []
         self.parity_animation = None
+        self.market_price_popups = {}
         self.market_clear_animation_duration = 520
         
         # Queue for processing persistent price-effect cards in market/slot order.
@@ -900,6 +903,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self.bankruptcy_animations = {}
         self.bankruptcy_sequence_queue = []
         self.parity_animation = None
+        self.market_price_popups = {}
         self.stamp_sound = winlose_assets.get("stamp_sound")
         self.probability_drop_sound = winlose_assets.get("probability_drop_sound")
         self._probability_drop_sounded = set()
@@ -1540,7 +1544,10 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             for entry in self.side_placeholders_bottom
             if entry.get("rect") is not None
         ]
-        if lifecycle_rects:
+        if getattr(self, "lifecycle_expanded", False) and self.lifecycle_panel_rect:
+            label_center_x = self.lifecycle_panel_rect.right - self.lifecycle_panel_rect.width // 4
+            label_y = self.lifecycle_panel_rect.bottom + 2
+        elif lifecycle_rects:
             section_rect = lifecycle_rects[0].unionall(lifecycle_rects[1:])
             label_center_x = section_rect.centerx
             label_y = min(
@@ -2109,8 +2116,6 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             "pending_draws",
             "win_lose_y",
             "insider_c_growth_turns_remaining",
-            "rebate_a_fall_bonus_percent",
-            "efficiency_bonus_percent",
             "efficiency_last_recorded_day",
             "cash_yield_last_applied_day",
             "percent_puzzle_completed_day",
@@ -2123,6 +2128,14 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         for field in scalar_fields:
             if field in state:
                 setattr(self, field, state[field])
+
+        # Older saves kept the accumulated bonus only in the active round.
+        if "rebate_a_fall_bonus_percent" in state:
+            self.rebate_a_fall_bonus_percent = int(state["rebate_a_fall_bonus_percent"] or 0)
+            game_state.rebate_a_fall_bonus_percent = self.rebate_a_fall_bonus_percent
+        if "efficiency_bonus_percent" in state:
+            self.efficiency_bonus_percent = int(state["efficiency_bonus_percent"] or 0)
+            game_state.efficiency_bonus_percent = self.efficiency_bonus_percent
 
         self.deck = [restore_card_instance(card_id) for card_id in (state.get("deck", self.deck) or [])]
         self.hand_cards = [
@@ -2337,6 +2350,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self.bankruptcy_animations = {}
         self.bankruptcy_sequence_queue = []
         self.parity_animation = None
+        self.market_price_popups = {}
         self.turn_bonus_queue = []
         self.turn_bonus_animation = None
         self._reset_drag_state()
@@ -2413,11 +2427,13 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         return (
             game_state.is_gain_drop_card(normalized_card_id)
             or normalized_card_id in REGULATION_CARD_IDS
-            or normalized_card_id == BLUE_CHIPS_CARD_ID
+            or normalized_card_id in (BLUE_CHIPS_CARD_ID, RISK_CARD_ID)
             or normalized_card_id in MARKET_COPY_CARD_IDS
         )
 
     def _can_play_dragged_hand_card_on_market(self, card_id, market=None):
+        if card_id == RISK_CARD_ID and not 1 <= self.Day <= 3:
+            return False
         if card_id in MARKET_COPY_OFFSETS and market is not None:
             if market + MARKET_COPY_OFFSETS[card_id] not in (0, 1, 2):
                 return False
@@ -2448,6 +2464,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                 return False
         except (TypeError, ValueError):
             pass
+        if card_id == RISK_CARD_ID and not 1 <= self.Day <= 3:
+            return True
         held = getattr(self, "hand_negative_overlay_hold", {}) or {}
         if self.get_card_type(card_id) == 2:
             return self._is_red_play_limit_reached() or bool(held.get("red"))
@@ -2606,8 +2624,6 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
     def _is_arrow_buy_blocked(self, frame_idx, arrow_type):
         if arrow_type not in (0, 1):
             return False
-        if frame_idx in getattr(self, "little_previous_markets", ()):
-            return True
         blocked_prices = self._blocked_buy_prices()
         if not blocked_prices:
             return False
@@ -2627,7 +2643,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         except (TypeError, ValueError):
             shareholder_blocked = False
         return (
-            shareholder_blocked
+            frame_idx in getattr(self, "little_previous_markets", ())
+            or shareholder_blocked
             or self._is_arrow_trading_disabled()
             or self._is_arrow_buy_blocked(frame_idx, arrow_type)
         )
@@ -2751,6 +2768,45 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self.deck_view_card_entries = []
         self.deck_view_offer_entries = []
         self._clear_hedger_selection()
+
+    def _draw_swap_button(self):
+        self.swap_rect = None
+        if not game_state.swap_ready or self.level_number < 7 or self.deck_view_active:
+            return
+        if not hasattr(self, "swap_images"):
+            self.swap_images = reroll_images(lambda path: pygame.image.load(path).convert_alpha())
+        button, pressed = self.swap_images
+        layout = compute_bottom_hand_layout(self.bottom_frame, self.hand, SCREEN_WIDTH, SCREEN_HEIGHT)
+        if not layout:
+            return
+        center = (layout["frame_x"] + layout["frame_width"] - 90, self.deck_toggle_rect.y + 48)
+        rect = button.get_rect(center=center)
+        enabled = (self.deck and any(card is not None for card in self.hand_cards)
+                   and self.dragged_card_index is None and not self._is_turn_resolution_active()
+                   and not self._is_hand_transition_active())
+        if enabled:
+            self.swap_rect = rect
+        hovered = rect.collidepoint(self.mouse_pos())
+        if enabled and hovered and pygame.mouse.get_pressed()[0]:
+            button = pressed
+        elif not enabled or hovered:
+            button = button.copy()
+            shade = 230 if enabled else 170
+            button.fill((shade, shade, shade, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        self.screen.blit(button, button.get_rect(center=center))
+        label = self.deck_toggle_font.render(_tr("Пересдать"), True, (85, 73, 55))
+        self.screen.blit(label, label.get_rect(center=(center[0], self.deck_toggle_rect.y + 106)))
+
+    def _swap_hand(self):
+        slots = [i for i, card in enumerate(self.hand_cards) if card is not None]
+        if not game_state.swap_ready or self.level_number < 7 or not slots or not self.deck:
+            return
+        self.deck.extend(self.hand_cards[i] for i in slots)
+        random.shuffle(self.deck)
+        for i in slots:
+            self.hand_cards[i] = self._draw_next_deck_card()
+        game_state.clear_swap()
+        self._save_active_game()
 
     def _handle_deck_view_event(self, event):
         drag = getattr(self, "collection_drag", None)
@@ -2924,6 +2980,9 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             if self.win_lose_state is not None:
                 continue
 
+            if getattr(self, "lifecycle_expanded", False) and event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.lifecycle_expanded = False
+                continue
             if self._handle_waterloo_forecast_event(event):
                 continue
             
@@ -2944,6 +3003,14 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             # Handle drag and drop
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 1:  # Left click
+                    swap = getattr(self, "swap_rect", None)
+                    if (swap and swap.collidepoint(event.pos) and self.dragged_card_index is None
+                            and not self._is_turn_resolution_active()):
+                        self._swap_hand()
+                        self.swap_rect = None
+                        continue
+                    if self._handle_lifecycle_toggle(event.pos):
+                        continue
                     if (
                         self.win_lose_state is None
                         and self._handle_collection_navigation(event.pos)
@@ -3680,6 +3747,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             return False
         gained_percent = 2 * rebate_count
         self.rebate_a_fall_bonus_percent += gained_percent
+        game_state.rebate_a_fall_bonus_percent = self.rebate_a_fall_bonus_percent
         for slot, card_id in enumerate(self._active_lifecycle_cards()):
             try:
                 if int(card_id) == 407:
@@ -4030,22 +4098,27 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
 
         sale_percent = self._get_current_rebate_sale_percent()
         if sale_percent is None:
+            if getattr(self, "little_rotation", False) and any((self.Aquantity, self.Bquantity, self.Cquantity)):
+                return self._start_share_sale(100, little=True)
             return False
+        return self._start_share_sale(sale_percent)
 
+    def _start_share_sale(self, sale_percent, *, little=False):
         gross_value = (
             self.Aquantity * self.Aprice
             + self.Bquantity * self.BPrice
             + self.Cquantity * self.CPrice
         )
-        if gross_value <= 0:
+        if gross_value <= 0 and not little:
             self.final_auto_liquidation_applied = True
             return False
 
         proceeds = int((gross_value * sale_percent) // 100)
-        source = f"Rebate auto-liquidation ({sale_percent}%)"
+        source = "Jacob Little" if little else f"Rebate auto-liquidation ({sale_percent}%)"
 
         self._start_final_auto_liquidation_animation(
             {
+                "little": little,
                 "source": source,
                 "sale_percent": sale_percent,
                 "gross_value": gross_value,
@@ -4126,9 +4199,14 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         )
         if getattr(self, "percent_puzzle_completed_day", None) == self.Day:
             played += 1  # The consumed red quarter was still played this turn.
-        bonus = {1: 4, 2: 2}.get(played, 0) * count
+        bonus = {0: 4, 1: 4, 2: 2}.get(played, 0) * count
         self.efficiency_bonus_percent = int(getattr(self, "efficiency_bonus_percent", 0) or 0) + bonus
+        game_state.efficiency_bonus_percent = self.efficiency_bonus_percent
         self.efficiency_last_recorded_day = day
+        if bonus:
+            for slot, card_id in enumerate(self._active_lifecycle_cards()):
+                if card_id == GOLD_EFFICIENCY_CARD_ID:
+                    self._start_card_jump_animation(self.lifecycle_card_jump_animations, slot)
         return bonus
 
     @staticmethod
@@ -4162,7 +4240,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                 + self._get_stewardship_rebate_bonus_percent()
                 + self._get_windfall_rebate_bonus_percent()
                 + self._get_risk_premium_rebate_bonus_percent()
-                + int(getattr(self, "efficiency_bonus_percent", 0) or 0)
+                + (getattr(self, "efficiency_bonus_percent", 0) if self._count_active_card_safely(GOLD_EFFICIENCY_CARD_ID) else 0)
             ),
         )
 
@@ -4198,8 +4276,13 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         return apply_ordered_rebate_modifiers(base, modifiers)
 
     def _start_final_auto_liquidation_animation(self, liquidation):
-        duration_ms = 1200
-        if self.cash_register_sound:
+        is_little_sale = liquidation.get("little", False)
+        duration_ms = 500 if is_little_sale else 1200
+        if is_little_sale:
+            sound = getattr(self, "little_sale_sound", None)
+            if sound is not None:
+                sound.play()
+        elif self.cash_register_sound:
             try:
                 duration_ms = max(1, int(self.cash_register_sound.get_length() * 1000))
             except Exception:
@@ -4212,7 +4295,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             "start_time": now,
             "duration_ms": duration_ms,
         }
-        self._start_rebate_card_jump_animations()
+        if not is_little_sale:
+            self._start_rebate_card_jump_animations()
 
     def _start_rebate_card_jump_animations(self):
         jump_delay_ms = 500
@@ -4258,8 +4342,23 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self.Aquantity = 0
         self.Bquantity = 0
         self.Cquantity = 0
-        self.final_auto_liquidation_applied = True
         self.final_auto_liquidation_animation = None
+        if anim.get("little"):
+            for market, quantity in enumerate(start_quantities.values()):
+                if quantity:
+                    price = (self.Aprice, self.BPrice, self.CPrice)[market]
+                    self._newspaper_event("trade", stock="ABC"[market], action="sell",
+                                          quantity=quantity, price=price, cash=self.Money)
+                    self._reset_continuation_growth_streak(market)
+            if self.Day < self.LastTurn:
+                self._complete_resolved_turn()
+                return
+            self.final_auto_liquidation_applied = True
+            self._check_win_lose()
+            self._finish_deferred_turn_resolution_after_final_liquidation()
+            return
+        self.final_auto_liquidation_applied = True
+        self._newspaper_event("rebate", sale_percent=anim["sale_percent"])
         print(
             f"{anim.get('source', 'Rebate')} auto-liquidation: "
             f"gross={anim.get('gross_value', 0)}, proceeds={anim.get('proceeds', 0)}, "
@@ -5222,6 +5321,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             double_fall_bonus=self._get_probability_amplifier_bonus() if shakeout_markets else 0,
             double_fall_count=self._get_shakeout_count(),
             random_rolls=random_rolls,
+            exclude_forced_rolls=getattr(self, "exclude_forced_rolls", True),
             price_support_markets=self._price_support_markets(),
             price_support_bonus=4 * len(game_state.get_active_price_support_rounds()),
             base_probabilities=self._base_market_odds(),
@@ -5618,7 +5718,16 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         else:
             protection_before = game_state.get_protective_put_charges()
             for market in target_markets:
-                if self._apply_price_change(market, next_anim["price_change"]):
+                price_attr = ("Aprice", "BPrice", "CPrice")[market]
+                previous = getattr(self, price_attr, None)
+                interrupted = self._apply_price_change(market, next_anim["price_change"])
+                if next_anim.get("source") in MARKET_MOVEMENT_SOURCES and previous is not None:
+                    delta = getattr(self, price_attr) - previous
+                    if delta:
+                        self.__dict__.setdefault("market_price_popups", {})[market] = {
+                            "start_time": now, "elapsed": 0, "delta": delta,
+                        }
+                if interrupted:
                     return True
             if protection_before - game_state.get_protective_put_charges() == len(target_markets):
                 current_animation["type"] = "unchanged"
@@ -5690,21 +5799,6 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             self.end_turn_sound.play()
         if self._try_start_waterloo_preview():
             return True
-        for market in getattr(self, "little_previous_markets", ()):
-            key = ("Aquantity", "Bquantity", "Cquantity")[market]
-            quantity = getattr(self, key)
-            if quantity:
-                price = (self.Aprice, self.BPrice, self.CPrice)[market]
-                setattr(self, key, 0)
-                self.Money += quantity * price
-                self._newspaper_event("trade", stock="ABC"[market], action="sell", quantity=quantity, price=price, cash=self.Money)
-                self._reset_continuation_growth_streak(market)
-                self.surge_traded_this_turn = True
-                self.surge_turns_without_trade = 0
-        if getattr(self, "little_previous_markets", ()):
-            self._check_win_lose()
-            if self.win_lose_state is not None:
-                return True
         self._commit_other_stats_cards()
         self.turn_resolution_active = True
         self._apply_full_deployment_reward_if_needed()
@@ -5836,7 +5930,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
 
         base_results = {}
         for movement in list(getattr(self, "stock_price_turn_results", []) or []):
-            if movement.get("source") not in (None, "selling_pressure", "insider", "spoofing"):
+            if movement.get("source") not in MARKET_MOVEMENT_SOURCES:
                 continue
             market = movement.get("market")
             if market in (0, 1, 2) and market not in base_results:
@@ -6080,6 +6174,16 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
     def _finish_turn_after_astor_cash_burn(self):
         gameplay_event("turn.effects_resolved", self)
         self._apply_cash_yield_turn_bonus()
+        if getattr(self, "little_rotation", False):
+            self.little_previous_markets = [
+                i for i, qty in enumerate((self.Aquantity, self.Bquantity, self.Cquantity)) if qty > 0
+            ]
+            if self.little_previous_markets and self.Day + 1 < self.LastTurn:
+                self._start_share_sale(100, little=True)
+                return
+        self._complete_resolved_turn()
+
+    def _complete_resolved_turn(self):
         self._capture_newspaper_turn()
         self._check_win_lose()
         if self._is_final_auto_liquidation_animating():
@@ -6087,8 +6191,6 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
 
         if self.win_lose_state is None:
             if self.Day < self.LastTurn:
-                if getattr(self, "little_rotation", False):
-                    self.little_previous_markets = [i for i, q in enumerate((self.Aquantity, self.Bquantity, self.Cquantity)) if q > 0]
                 self.Day += 1
                 self._check_win_lose()
                 if self.win_lose_state is None:
@@ -6194,46 +6296,25 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             for key in ("Aquantity", "Bquantity", "Cquantity")
         }
         remaining_quantities = dict(start_quantities)
-        total_shares = sum(start_quantities.values())
-        if max(start_quantities.values()) <= 10:
-            self._record_arkwright_stat("none")
-            return False
+        for key, quantity in start_quantities.items():
+            if quantity <= 10:
+                continue
+            roll = random.random()
+            if roll < 0.01:
+                percent = 90
+            elif roll < 0.06:
+                percent = 50
+            elif roll < 0.21:
+                percent = 30
+            else:
+                self._record_arkwright_stat("none")
+                continue
+            remaining_quantities[key] -= quantity * percent // 100
+            self._record_arkwright_stat(f"steal_{percent}")
 
-        roll = random.random()
-        if roll < 0.01:
-            percent = 0.90
-            outcome = "steal_90"
-        elif roll < 0.06:
-            percent = 0.50
-            outcome = "steal_50"
-        elif roll < 0.21:
-            percent = 0.30
-            outcome = "steal_30"
-        else:
-            self._record_arkwright_stat("none")
-            return False
-
-        shares_to_steal = min(total_shares, max(1, int(total_shares * percent)))
-        stolen = {"Aquantity": 0, "Bquantity": 0, "Cquantity": 0}
-
-        for _ in range(shares_to_steal):
-            available = list(remaining_quantities.items())
-            available = [(key, quantity) for key, quantity in available if quantity > 0]
-            if not available:
-                break
-
-            pick = random.randint(1, sum(quantity for _, quantity in available))
-            cursor = 0
-            for key, quantity in available:
-                cursor += quantity
-                if pick <= cursor:
-                    remaining_quantities[key] -= 1
-                    stolen[key] += 1
-                    break
-
-        stolen_total = sum(stolen.values())
-        if stolen_total <= 0:
-            self._record_arkwright_stat("none")
+        if remaining_quantities == start_quantities:
+            if max(start_quantities.values()) <= 10:
+                self._record_arkwright_stat("none")
             return False
 
         self.arkwright_share_theft_animation = {
@@ -6243,12 +6324,6 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             "duration_ms": 1500,
         }
         self._play_boss_alarm_sound()
-        self._record_arkwright_stat(outcome)
-        print(
-            "Arkwright stole shares: "
-            f"A={stolen['Aquantity']}, B={stolen['Bquantity']}, C={stolen['Cquantity']} "
-            f"({int(percent * 100)}%, total={stolen_total})"
-        )
         return True
 
     def update_arkwright_share_theft_animation(self):
@@ -6361,7 +6436,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             # Check CardTurns again (in case it changed)
             turns_remaining = self.market_card_turns[market].get(slot)
             if turns_remaining is not None and turns_remaining > 0:
-                if card_id in PRICE_CARD_IDS:
+                if card_id in PRICE_CARD_IDS or card_id == RISK_CARD_ID:
                     card_action = self.market_card_actions[market].get(
                         slot,
                         self.card_actions.get(card_id, 0),
@@ -7498,13 +7573,10 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             current_value = self._get_current_rebate_sale_percent()
             if current_value is None:
                 current_value = 130 + int(self.rebate_a_fall_bonus_percent or 0)
-            detail = f"Текущий процент продажи: {current_value}%."
+            return title, current_rebate_description(description, current_value)
         elif normalized == GOLD_WATERLOO_CARD_ID:
             current_value = self._get_waterloo_chance()
             detail = f"Текущая вероятность каждой проверки: {current_value}%."
-        else:
-            current_value = self._get_uptrend_rebate_bonus_percent()
-            detail = f"Текущий бонус Uptrend: +{current_value}%."
         return title, f"{description} {detail}"
 
     def _get_field_card_tooltip_content(self, card_id):
@@ -7513,19 +7585,26 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         except (TypeError, ValueError):
             return None
 
-        if normalized == 420:
+        rebate_bonuses = {
+            410: self._get_uptrend_rebate_bonus_percent,
+            423: self._get_stewardship_rebate_bonus_percent,
+            game_state.WINDFALL_CARD_ID: game_state.get_windfall_card_bonus_percent,
+            game_state.RISK_PREMIUM_CARD_ID: game_state.get_risk_premium_card_bonus_percent,
+        }
+        if normalized in rebate_bonuses:
+            title, description = FIELD_CARD_TOOLTIPS[normalized]
+            return title, current_rebate_description(description, rebate_bonuses[normalized]())
+        if normalized == GOLD_EFFICIENCY_CARD_ID:
+            title, description = FIELD_CARD_TOOLTIPS[normalized]
+            bonus = getattr(self, "efficiency_bonus_percent", 0)
+            return title, current_rebate_description(description, bonus)
+        if normalized == 420 and game_state.is_disclosure_active():
             title, description = FIELD_CARD_TOOLTIPS[normalized]
             chance = self._get_advance_chance()
             if chance == GOLD_ADVANCE_BASE_CHANCE:
                 return title, description
             detail = f"Сейчас {chance}%"
             return title, f"{description} {detail}"
-        if normalized == 410:
-            title, description = FIELD_CARD_TOOLTIPS[normalized]
-            detail = f"Сейчас {self._get_uptrend_rebate_bonus_percent()}%"
-            return title, f"{description} {detail}"
-        if normalized == game_state.WINDFALL_CARD_ID:
-            return FIELD_CARD_TOOLTIPS[normalized][0], windfall_tooltip_description()
         if normalized == 415:
             title, description = FIELD_CARD_TOOLTIPS[normalized]
             if getattr(self, "surge_triggered", False) and not getattr(self, "surge_effect_pending", False):
@@ -7539,24 +7618,10 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             return title, f"{description} {detail}"
         if normalized == GOLD_DIVIDEND_CARD_ID:
             title, description = FIELD_CARD_TOOLTIPS[normalized]
-            return title, f"{description} Сейчас {self.dividend_multiplier}"
-        if normalized == GOLD_STRATEGIC_DEFAULT_CARD_ID:
+            return title, current_rebate_description(description, self.dividend_multiplier, multiplier=True)
+        if normalized in (GOLD_STRATEGIC_DEFAULT_CARD_ID, GOLD_OVERVALUATION_CARD_ID):
             title, description = FIELD_CARD_TOOLTIPS[normalized]
-            return title, f"{description} Сейчас {1 + game_state.strategic_default_plays / 2:g}"
-        if normalized == GOLD_OVERVALUATION_CARD_ID:
-            title, description = FIELD_CARD_TOOLTIPS[normalized]
-            detail = f"Сейчас {game_state.get_overvaluation_multiplier()}"
-            return title, f"{description} {detail}"
-        if normalized == 431:
-            content = FIELD_CARD_TOOLTIPS.get(normalized)
-            if content is None:
-                return None
-            title, description = content
-            return (
-                title,
-                f"{description} Текущий бонус карты: "
-                f"+{game_state.get_risk_premium_card_bonus_percent()}%.",
-            )
+            return title, current_run_rebate_description(normalized, description)
 
         disclosure_content = self._get_disclosure_card_tooltip_content(normalized)
         if disclosure_content is not None:
@@ -7588,6 +7653,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                     return entry.get("card_id")
             return None
 
+        if getattr(self, "lifecycle_expanded", False) and self.lifecycle_panel_rect.collidepoint(mouse_pos):
+            return self._hovered_lifecycle_card(mouse_pos)
         hover = self._get_hand_hover()
         hand_entries = {entry["slot"]: entry for entry in self.bottom_placeholders or []}
         for slot in reversed(hover.order):
@@ -7623,21 +7690,9 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                 if card_id is not None:
                     return card_id
 
-        active_cards = self._active_lifecycle_cards()
-        lifecycle_hover = self._get_lifecycle_hover()
-        lifecycle_entries = {entry["slot"]: entry for entry in self.side_placeholders_bottom or []}
-        for slot in reversed(lifecycle_hover.order):
-            entry = lifecycle_entries.get(slot)
-            if entry is None:
-                continue
-            rect = entry.get("card_rect", entry.get("rect"))
-            if (
-                rect is not None
-                and rect.collidepoint(mouse_pos)
-                and isinstance(slot, int)
-                and 0 <= slot < len(active_cards)
-            ):
-                return active_cards[slot]
+        card = self._hovered_lifecycle_card(mouse_pos)
+        if card is not None:
+            return card
 
         for entry in reversed(self.market_placeholders or []):
             market = entry.get("market")
@@ -7656,6 +7711,25 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             card_id = self.market_cards[market].get(slot)
             if card_id is not None:
                 return card_id
+        return None
+
+    def _hovered_lifecycle_card(self, mouse_pos):
+        active_cards = self._active_lifecycle_cards()
+        lifecycle_hover = self._get_lifecycle_hover()
+        lifecycle_entries = {entry["slot"]: entry for entry in self.side_placeholders_bottom or []}
+        for slot in reversed(lifecycle_hover.order):
+            entry = lifecycle_entries.get(slot)
+            if entry is None:
+                continue
+            rect = entry.get("card_rect", entry.get("rect"))
+            if (
+                rect is not None
+                and rect.collidepoint(mouse_pos)
+                and isinstance(slot, int)
+                and 0 <= slot < len(active_cards)
+            ):
+                return active_cards[slot]
+
         return None
 
     def _draw_card_tooltip(self, card_id, mouse_pos):
@@ -7792,7 +7866,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
 
     def _draw_final_rebate(self):
         anim = self.final_auto_liquidation_animation
-        if anim is None:
+        if anim is None or anim.get("little"):
             return
         panel = pygame.Rect(0, 0, 690, 108)
         elapsed = pygame.time.get_ticks() - anim["start_time"]
@@ -7955,16 +8029,22 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
         self._draw_gameplay_hand()
         self._draw_gameplay_moving_cards()
         self._draw_gameplay_controls()
+        if self.lifecycle_panel_rect:
+            self._draw_lifecycle_panel()
         for market, x, y in self._probability_panel_positions:
             self._draw_market_probability_debug(market, x, y)
         self._draw_waterloo_forecast()
         self._draw_final_rebate()
+        self._draw_dragged_card()
         self._draw_gameplay_overlays()
 
     def _draw_gameplay_table(self):
+        self.lifecycle_panel_rect = None
+        self.lifecycle_toggle_rect = None
         self._probability_panel_positions = []
         self.stock_logo_rects = {}
         parity_labels = []
+        market_popups = []
         # Clear market placeholders list at start of draw
         self.market_placeholders = []
 
@@ -7988,9 +8068,9 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             frame_height = market_layout["frame_height"]
             slot_penalty = getattr(self, "boss_lifecycle_slot_penalty", 0)
             lifecycle_slots = game_state.get_total_lifecycle_slot_count(slot_penalty)
-            if slot_penalty:
-                # Keep the loadout visible when resuming rounds saved before this restriction.
-                lifecycle_slots = max(lifecycle_slots, len(self._active_lifecycle_cards()))
+            active_cards = self._active_lifecycle_cards()
+            occupied_slots = [i for i, card in enumerate(active_cards) if card is not None]
+            lifecycle_slots = max(min(3, lifecycle_slots), len(occupied_slots))
 
             side_ph = self.placeholder_side or self.placeholder_market
             right_panel_layout = compute_right_panel_layout(
@@ -8073,21 +8153,14 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
 
             try:
                 top_key = (int(right_frame_w), int(right_top_h))
-                bot_key = (int(right_frame_w), int(right_bot_h))
                 right_frame_top_img = self._scaled_frame_cache.get(top_key)
                 if right_frame_top_img is None:
                     right_frame_top_img = pygame.transform.smoothscale(self.frame, top_key).convert_alpha()
                     self._scaled_frame_cache[top_key] = right_frame_top_img
-                right_frame_bot_img = self._scaled_frame_cache.get(bot_key)
-                if right_frame_bot_img is None:
-                    right_frame_bot_img = pygame.transform.smoothscale(self.frame, bot_key).convert_alpha()
-                    self._scaled_frame_cache[bot_key] = right_frame_bot_img
                 self.screen.blit(right_frame_top_img, (right_frame_x, right_top_y))
-                self.screen.blit(right_frame_bot_img, (right_frame_x, right_bot_y))
             except Exception:
                 # Fallback: simple rects if scaling fails
                 pygame.draw.rect(self.screen, BLACK, (right_frame_x, right_top_y, right_frame_w, right_top_h), 2)
-                pygame.draw.rect(self.screen, BLACK, (right_frame_x, right_bot_y, right_frame_w, right_bot_h), 2)
 
             # Draw labels AFTER frames so text is never covered by the frame art
             self.screen.blit(goal_label, (goal_label_x, goal_label_y))
@@ -8186,8 +8259,12 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                                 # Center text vertically with Dollar image
                                 price_text_y = dollar_y + (self.dollar_image.get_height() - price_text.get_height()) // 2
                                 self.screen.blit(price_text, (price_text_x, price_text_y))
-                                parity_labels.append((price_text, price_text.get_rect(
-                                    topleft=(price_text_x, price_text_y))))
+                                price_rect = price_text.get_rect(topleft=(price_text_x, price_text_y))
+                                parity_labels.append((price_text, price_rect))
+                                popup = self.market_price_popups.get(i)
+                                if popup:
+                                    label = parity_animation.market_label(self.font_small, popup["delta"], PAPER_COLOR)
+                                    market_popups.append((label, price_rect, popup))
 
                 # Draw arrows inside each frame (stacked vertically), size 60x60, start 25px from top
                 if self.arrow_up and self.arrow_down and self.arrow_mid_up and self.arrow_mid_down:
@@ -8405,6 +8482,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                 parity_animation.draw(self, [(bonus, bonus_rect)])
             else:
                 parity_animation.draw(self, parity_labels)
+            for label, rect, popup in market_popups:
+                parity_animation.draw_labels(self, [(label, rect)], popup)
             self._draw_market_clear_animations()
             condition_coins.draw(self, market_layout)
 
@@ -8465,76 +8544,152 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                     if first_free_side_top is not None and slot == first_free_side_top:
                         pygame.draw.rect(self.screen, DROP_TARGET_COLOR, rect, 4)
 
-                # Placeholders are a background layer. Draw all of them before
-                # any lifecycle card so overlapping slots can never cover a
-                # previously drawn card.
-                for ph_info in self.side_placeholders_bottom:
-                    self.screen.blit(ph_img, ph_info["rect"].topleft)
+                # Compact the display only. Effects and hover still use original slot IDs.
+                for entry in self.side_placeholders_bottom:
+                    entry["slot"] = None
+                for entry, slot in zip(self.side_placeholders_bottom, occupied_slots):
+                    entry["slot"] = slot
+                rect = pygame.Rect(right_frame_x, right_bot_y, right_frame_w, right_bot_h)
+                self._layout_lifecycle_panel(rect, active_cards)
 
-                active_bottom_cards = self._active_lifecycle_cards()
-                lifecycle_hover = self._get_lifecycle_hover()
-                lifecycle_hover.update(
-                    self.mouse_pos(),
-                    [entry["rect"].topleft for entry in self.side_placeholders_bottom],
-                    self.card_size_side,
-                    enabled=(
-                        self.dragged_card_source is None
-                        and not self.pause_menu_active
-                        and not self.deck_view_active
-                        and self.win_lose_state is None
-                    ),
+    def _layout_lifecycle_panel(self, rect, cards):
+        if sum(card is not None for card in cards) >= 6:
+            self.lifecycle_toggle_rect = pygame.Rect(0, 0, 54, 54)
+            self.lifecycle_toggle_rect.topright = (rect.right, rect.bottom + 3)
+        else:
+            self.lifecycle_toggle_rect = None
+            self.lifecycle_expanded = False
+        self.lifecycle_draw_size = self.card_size_side
+        if self.lifecycle_expanded:
+            anchor = rect.bottomright
+            rect.size = (rect.width * 2, rect.height * 2)
+            rect.bottomright = anchor
+            slots = len(self.side_placeholders_bottom)
+            rows = 1 if slots == 6 else 2
+            columns = (slots + rows - 1) // rows
+            scale = min(((rect.width - 48) / columns - 8) / self.card_size_side[0],
+                        (rect.height / rows - 20) / self.card_size_side[1])
+            self.lifecycle_draw_size = tuple(round(n * scale) for n in self.card_size_side)
+            for index, entry in enumerate(self.side_placeholders_bottom):
+                row, col = divmod(index, columns)
+                count = min(columns, slots - row * columns)
+                entry["rect"].size = tuple(n - 3 for n in self.lifecycle_draw_size)
+                entry["rect"].center = (
+                    rect.left + round((col + .5) * (rect.width - 48) / count) + 24,
+                    rect.top + (2 * row + 1) * rect.height // (2 * rows),
                 )
-                for slot in lifecycle_hover.order:
-                    if slot >= len(self.side_placeholders_bottom):
-                        continue
-                    ph_info = self.side_placeholders_bottom[slot]
-                    slot = ph_info["slot"]
-                    rect = ph_info["rect"]
-                    if slot < len(active_bottom_cards):
-                        card_id = active_bottom_cards[slot]
-                        img = (
-                            self.card_images_side.get(card_id)
-                            or self.card_images_market.get(card_id)
-                            or self.card_images_bottom.get(card_id)
+        self.lifecycle_panel_rect = rect
+
+    def _handle_lifecycle_toggle(self, pos):
+        button = getattr(self, "lifecycle_toggle_rect", None)
+        if button and button.collidepoint(pos) and self.dragged_card_source is None:
+            self.lifecycle_expanded = not self.lifecycle_expanded
+            return True
+        return bool(getattr(self, "lifecycle_expanded", False)
+                    and self.lifecycle_panel_rect.collidepoint(pos))
+
+    def _draw_lifecycle_toggle(self):
+        button = self.lifecycle_toggle_rect
+        if not button:
+            return
+        if not self.lifecycle_icons:
+            art = pygame.image.load(os.path.join("GameplayPage", "Expand.png")).convert_alpha()
+            icon = pygame.transform.smoothscale(art, button.size)
+            inward = pygame.Surface(button.size, pygame.SRCALPHA)
+            # Exchange opposite arrows so the same four engravings point inward.
+            half = button.width // 2
+            for x in (0, half):
+                for y in (0, half):
+                    inward.blit(icon.subsurface((x, y, half, half)), (half - x, half - y))
+            self.lifecycle_icons = {False: icon, True: inward}
+        icon = self.lifecycle_icons[self.lifecycle_expanded]
+        if button.collidepoint(self.mouse_pos()):
+            icon = pygame.transform.smoothscale(icon, (60, 60))
+        self.screen.blit(icon, icon.get_rect(center=button.center))
+
+    def _draw_lifecycle_panel(self):
+        rect = self.lifecycle_panel_rect
+        ph_img = self.placeholder_side or self.placeholder_market
+        if self.lifecycle_expanded:
+            pygame.draw.rect(self.screen, (244, 228, 203), rect, border_radius=12)
+        if rect.size not in self._scaled_frame_cache:
+            self._scaled_frame_cache[rect.size] = pygame.transform.smoothscale(self.frame, rect.size).convert_alpha()
+        self.screen.blit(self._scaled_frame_cache[rect.size], rect)
+        self._draw_lifecycle_toggle()
+        if self.lifecycle_expanded:
+            ph_img = pygame.transform.smoothscale(ph_img, self.side_placeholders_bottom[0]["rect"].size)
+        # Placeholders are a background layer. Draw all of them before
+        # any lifecycle card so overlapping slots can never cover a
+        # previously drawn card.
+        for ph_info in self.side_placeholders_bottom:
+            self.screen.blit(ph_img, ph_info["rect"].topleft)
+
+        active_bottom_cards = self._active_lifecycle_cards()
+        entries = {entry["slot"]: entry for entry in self.side_placeholders_bottom
+                   if entry["slot"] is not None}
+        positions = [None] * len(active_bottom_cards)
+        for slot, entry in entries.items():
+            positions[slot] = entry["rect"].topleft
+        lifecycle_hover = self._get_lifecycle_hover()
+        lifecycle_hover.update(
+            self.mouse_pos(),
+            positions,
+            self.lifecycle_draw_size,
+            enabled=(
+                self.dragged_card_source is None
+                and not self.pause_menu_active
+                and not self.deck_view_active
+                and self.win_lose_state is None
+            ),
+        )
+        for slot in lifecycle_hover.order:
+            ph_info = entries[slot]
+            rect = ph_info["rect"]
+            if slot < len(active_bottom_cards):
+                card_id = active_bottom_cards[slot]
+                img = (
+                    self.card_images_side.get(card_id)
+                    or self.card_images_market.get(card_id)
+                    or self.card_images_bottom.get(card_id)
+                )
+                if img:
+                    card_rect = hand_card_rect(
+                        rect.topleft, self.lifecycle_draw_size,
+                        slot == lifecycle_hover.hovered_slot, card_offset=-1,
+                    )
+                    scale = self._get_lifecycle_card_scale(slot)
+                    if scale > 1.0:
+                        center = card_rect.center
+                        card_rect.size = tuple(max(1, round(size * scale)) for size in card_rect.size)
+                        card_rect.center = center
+                    jump_anim = self.lifecycle_card_jump_animations.get(slot)
+                    if jump_anim:
+                        card_rect.y += int(jump_anim["offset_y"])
+                    shake_x, shake_y = self._get_lifecycle_card_shake_offset(slot)
+                    card_rect.move_ip(shake_x, shake_y)
+                    ph_info["card_rect"] = card_rect
+                    card_x, card_y = card_rect.topleft
+                    drawn_size = card_rect.size
+                    drawn_img = img
+                    if drawn_size != self.card_size_side:
+                        drawn_img = pygame.transform.smoothscale(img, drawn_size)
+                    self.screen.blit(drawn_img, (card_x, card_y))
+                    draw_bear_modifier_text(
+                        self.screen,
+                        card_id,
+                        card_x,
+                        card_y,
+                        drawn_size,
+                        self.font_path,
+                        PAPER_COLOR,
+                        modifier_percent=self._get_current_bear_goal_discount_percent(),
+                    )
+                    if self._is_lifecycle_card_power_lost(card_id, slot=slot):
+                        self._draw_negative_card_overlay(
+                            card_x,
+                            card_y,
+                            drawn_size,
                         )
-                        if img:
-                            card_rect = hand_card_rect(
-                                rect.topleft, self.card_size_side,
-                                slot == lifecycle_hover.hovered_slot, card_offset=-1,
-                            )
-                            scale = self._get_lifecycle_card_scale(slot)
-                            if scale > 1.0:
-                                center = card_rect.center
-                                card_rect.size = tuple(max(1, round(size * scale)) for size in card_rect.size)
-                                card_rect.center = center
-                            jump_anim = self.lifecycle_card_jump_animations.get(slot)
-                            if jump_anim:
-                                card_rect.y += int(jump_anim["offset_y"])
-                            shake_x, shake_y = self._get_lifecycle_card_shake_offset(slot)
-                            card_rect.move_ip(shake_x, shake_y)
-                            ph_info["card_rect"] = card_rect
-                            card_x, card_y = card_rect.topleft
-                            drawn_size = card_rect.size
-                            drawn_img = img
-                            if drawn_size != self.card_size_side:
-                                drawn_img = pygame.transform.smoothscale(img, drawn_size)
-                            self.screen.blit(drawn_img, (card_x, card_y))
-                            draw_bear_modifier_text(
-                                self.screen,
-                                card_id,
-                                card_x,
-                                card_y,
-                                drawn_size,
-                                self.font_path,
-                                PAPER_COLOR,
-                                modifier_percent=self._get_current_bear_goal_discount_percent(),
-                            )
-                            if self._is_lifecycle_card_power_lost(card_id, slot=slot):
-                                self._draw_negative_card_overlay(
-                                    card_x,
-                                    card_y,
-                                    drawn_size,
-                                )
 
     def _draw_gameplay_hand(self):
         # Draw bottom frame (strategy cards area)
@@ -8561,6 +8716,8 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                         and not self.deck_view_active
                         and self.win_lose_state is None
                         and not self._is_hand_transition_active()
+                        and not (getattr(self, "lifecycle_expanded", False)
+                                 and self.lifecycle_panel_rect.collidepoint(self.mouse_pos()))
                     ),
                 )
 
@@ -8635,7 +8792,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                             ph_rect = pygame.Rect(slot_x, slot_y, ph_w, ph_h)
                             pygame.draw.rect(self.screen, DROP_TARGET_COLOR, ph_rect, 4)
 
-    def _draw_gameplay_moving_cards(self):
+    def _draw_dragged_card(self):
         # Draw dragged card on top of everything
         draw_dragged_cards(
             self.screen,
@@ -8674,6 +8831,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                     self.card_size_bottom,
                 )
 
+    def _draw_gameplay_moving_cards(self):
         # Draw hand compaction animations on top (когда карты плавно сдвигаются влево)
         if self.hand_compact_anim:
             draw_hand_compact_animations(
@@ -8728,6 +8886,7 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
                 self.screen.blit(timer_text, timer_rect)
 
         self._draw_deck_toggle()
+        self._draw_swap_button()
         self._draw_current_boss_marker()
 
     def _draw_gameplay_overlays(self):
@@ -8893,6 +9052,12 @@ class GameplayPage(NewspaperReportMixin, PauseMenuMixin, AdaptivePage):
             return
         self._update_probability_drop_sound()
         parity_animation.update(self)
+        if getattr(self, "market_price_popups", None):
+            now = pygame.time.get_ticks()
+            for market, popup in list(self.market_price_popups.items()):
+                popup["elapsed"] = now - popup["start_time"]
+                if popup["elapsed"] >= parity_animation.DURATION_MS:
+                    del self.market_price_popups[market]
         self._update_turn_bonus_animation()
 
         # Update arrow animation timing

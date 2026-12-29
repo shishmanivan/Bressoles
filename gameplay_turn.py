@@ -1,4 +1,6 @@
-from card_catalog import MARKET_COPY_CARD_IDS, MARKET_DURATION_CARD_IDS, PRICE_CARD_IDS, get_price_card_spec
+import random
+
+from card_catalog import RISK_CARD_ID, MARKET_COPY_CARD_IDS, MARKET_DURATION_CARD_IDS, PRICE_CARD_IDS, get_price_card_spec
 from gameplay_price_helpers import protect_market_prices
 
 
@@ -79,6 +81,8 @@ def build_price_cards_processing_queue(market_cards, market_card_turns, resolved
 def apply_price_card_action(prices, market, card_id, card_action, minimum_price=2):
     """Apply a card 11-18 price effect and return updated prices."""
     updated = dict(prices)
+    if card_id == RISK_CARD_ID:
+        card_action = 2 if random.randint(1, 100) <= 80 else 0.5
     if card_action == 0:
         return updated
 
@@ -88,7 +92,7 @@ def apply_price_card_action(prices, market, card_id, card_action, minimum_price=
         return updated
 
     card_spec = get_price_card_spec(card_id)
-    if card_spec and card_spec.operation == "multiply":
+    if card_id == RISK_CARD_ID or (card_spec and card_spec.operation == "multiply"):
         updated[price_key] = max(minimum_price, int(updated[price_key] * card_action))
     else:
         updated[price_key] = max(minimum_price, updated[price_key] + card_action)

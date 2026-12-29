@@ -1,5 +1,9 @@
 {
   "RU": {
+    "rebate": "Ребейт",
+    "rebate_sale": "Акции были проданы за {percent}% их рыночной стоимости.",
+    "golden_stocks_triggered": "Карта «{card}» сработала!",
+    "golden_stocks_reward": "Вы получили редкую золотую карту «{card}».",
     "win": "Игрок достиг победы!",
     "lose": "Игрок потерпел поражение.",
     "finances": "Финансы",
@@ -65,6 +69,10 @@
     "other_note": "Заработок — деньги на счету в конце раунда. Учитываются только завершённые раунды без оставшихся акций, включая поражения. Обычные карты считаются после End."
   },
   "ENG": {
+    "rebate": "Rebate",
+    "rebate_sale": "Shares were sold for {percent}% of their market value.",
+    "golden_stocks_triggered": "{card} triggered!",
+    "golden_stocks_reward": "You received the rare gold card “{card}”.",
     "win": "The player achieved victory!",
     "lose": "The player suffered defeat.",
     "finances": "Finances",
@@ -130,6 +138,10 @@
     "other_note": "Earnings are the final cash balance. Only completed rounds with no remaining shares count, including losses. Ordinary cards count after End."
   },
   "DE": {
+    "rebate": "Rebate",
+    "rebate_sale": "Die Aktien wurden zu {percent} % ihres Marktwerts verkauft.",
+    "golden_stocks_triggered": "{card} wurde ausgelöst!",
+    "golden_stocks_reward": "Du hast die seltene Goldkarte „{card}“ erhalten.",
     "win": "Der Spieler hat gesiegt!",
     "lose": "Der Spieler hat eine Niederlage erlitten.",
     "finances": "Finanzen",
@@ -195,6 +207,10 @@
     "other_note": "Gewinn bezeichnet den abschließenden Kontostand. Nur abgeschlossene Runden ohne verbleibende Aktien zählen, auch Niederlagen. Normale Karten zählen nach End."
   },
   "HU": {
+    "rebate": "Rebate",
+    "rebate_sale": "A részvények piaci értékük {percent}%-áért keltek el.",
+    "golden_stocks_triggered": "A(z) {card} aktiválódott!",
+    "golden_stocks_reward": "Megkaptad a ritka aranykártyát: {card}.",
     "win": "A játékos győzelmet aratott!",
     "lose": "A játékos vereséget szenvedett.",
     "finances": "Pénzügyek",
@@ -260,6 +276,10 @@
     "other_note": "A nyereség a kör végi készpénz. Csak a befejezett, megmaradt részvények nélküli körök számítanak, a vereségek is. A normál lapok az End után számítanak."
   },
   "FR": {
+    "rebate": "Rebate",
+    "rebate_sale": "Les actions ont été vendues à {percent} % de leur valeur de marché.",
+    "golden_stocks_triggered": "La carte « {card} » s’est activée !",
+    "golden_stocks_reward": "Vous avez reçu la carte dorée rare « {card} ».",
     "win": "Le joueur a remporté la victoire !",
     "lose": "Le joueur a subi une défaite.",
     "finances": "Finances",

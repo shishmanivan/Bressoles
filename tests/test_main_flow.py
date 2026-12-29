@@ -229,7 +229,7 @@ class MainFlowIntegrationTests(unittest.TestCase):
         self.assertEqual(len(settings_pages), 1)
         save_volume.assert_not_called()
 
-    def test_level_six_finishes_only_after_four_bosses(self):
+    def _play_winning_route(self, level):
         roster = [
             ["4_NicolasApper.png"],
             ["2_AdamSmith.png"],
@@ -296,12 +296,12 @@ class MainFlowIntegrationTests(unittest.TestCase):
             def run(self):
                 return "next"
 
-        def pin_level6(level, state, bosses_required):
+        def pin_roster(level, state, bosses_required):
             state["roster"] = copy.deepcopy(roster)
             return state["roster"]
 
         start_page = self._sequenced_page(["start"])
-        level_page = self._sequenced_page(["level_6", "quit"])
+        level_page = self._sequenced_page([f"level_{level}", "quit"])
         with (
             patch.object(Main.pygame.display, "get_driver", return_value="dummy"),
             patch.object(Main, "StartPage", start_page),
@@ -310,10 +310,40 @@ class MainFlowIntegrationTests(unittest.TestCase):
             patch.object(Main, "RoundPage", FakeRoundPage),
             patch.object(Main, "GameplayPage", WinningGameplayPage),
             patch.object(Main, "ShopPage", CountingShopPage),
-            patch.object(Main, "get_level_boss_roster", side_effect=pin_level6),
+            patch.object(Main, "get_level_boss_roster", side_effect=pin_roster),
         ):
             Main.main()
+        return gameplay_contexts, shop_visits, roster
 
+    def test_level_seven_returns_to_selection_after_first_boss(self):
+        contexts, shops, _ = self._play_winning_route(7)
+        self.assertEqual(len(contexts), 4)
+        self.assertTrue(contexts[-1]["is_boss_fight"])
+        self.assertEqual(shops, [7] * 3)
+        Main.update_level_boss_position_stats.assert_called_once_with(7, 1, True)
+        Main.update_level_run_result.assert_not_called()
+        profile_manager.apply_profile_to_game_state(1)
+        self.assertEqual(game_state.boss_progress[7]["defeated"], 0)
+        self.assertIsNone(profile_manager.get_active_game(1))
+
+    def test_saved_level_seven_boss_returns_to_selection(self):
+        profile_manager.save_active_game(1, {
+            "level_number": 7, "is_boss_fight": True, "boss_index": 0, "defeated_count": 0,
+            "boss_filename": "18_Morse.png",
+        }, {"Day": 3})
+        with (
+            patch.object(Main.pygame.display, "get_driver", return_value="dummy"),
+            patch.object(Main, "StartPage", self._sequenced_page(["start"])),
+            patch.object(Main, "GameplayPage", self._sequenced_page(["round_select"])),
+            patch.object(Main, "GameScreen", self._sequenced_page(["quit"])),
+            patch.object(Main, "ShopPage", self._sequenced_page([])),
+        ):
+            Main.main()
+        Main.update_level_boss_position_stats.assert_called_once_with(7, 1, True)
+        self.assertIsNone(profile_manager.get_active_game(1))
+
+    def test_level_six_finishes_only_after_four_bosses(self):
+        gameplay_contexts, shop_visits, roster = self._play_winning_route(6)
         self.assertEqual(len(gameplay_contexts), 16)
         bosses = [context for context in gameplay_contexts if context.get("is_boss_fight")]
         self.assertEqual([context["boss_filename"] for context in bosses], [row[0] for row in roster])

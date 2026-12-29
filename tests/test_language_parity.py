@@ -77,7 +77,8 @@ class LanguageParityTests(unittest.TestCase):
         from silver_black_page import windfall_tooltip_description
 
         page = GameplayPage.__new__(GameplayPage)
-        with patch.object(page, '_get_advance_chance', return_value=37), patch.object(
+        with patch.object(game_state, 'is_disclosure_active', return_value=True), patch.object(
+                page, '_get_advance_chance', return_value=37), patch.object(
                 game_state, 'get_windfall_card_bonus_percent', return_value=12):
             for code in SUPPORTED_LANGUAGES:
                 set_language(code)

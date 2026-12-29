@@ -73,8 +73,21 @@ class PlayerMarketStatsTests(unittest.TestCase):
         self.assertEqual(self.stats(2)["all"]["A"]["rolls"], 0)
         with mock.patch.object(profile_manager, "get_selected_slot", return_value=None):
             profile_manager.delete_profile(1)
-        profile_manager.save_profile(profile_manager._default_profile(1))
+        profile_manager.select_profile(1, "New")
         self.assertEqual(self.stats()["all"]["A"]["rolls"], 0)
+
+    def test_roll_policy_comes_from_lifetime_profile(self):
+        from gameplay_other_stats import OtherStatsMixin
+        page = OtherStatsMixin()
+        page.profile_slot = page.level_number = 1
+        page.test_mode = False
+        page._init_other_stats()
+        self.assertTrue(page.exclude_forced_rolls)
+        legacy = profile_manager.load_profile(1)
+        legacy["market_roll_stats"]["version"] = 2
+        profile_manager.save_profile(legacy)
+        page._init_other_stats()
+        self.assertFalse(page.exclude_forced_rolls)
 
     def test_gameplay_records_holdings_and_actual_sampler_results(self):
         from gameplay_page import GameplayPage

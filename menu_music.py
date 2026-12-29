@@ -10,6 +10,7 @@ DEFAULT_MENU_MUSIC_PATH = os.path.join(
     "Music",
     "Mendelssohn - Venetian Boat Song No. 1.ogg",
 )
+NORMAL_MUSIC_PATH = os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Normal Music.ogg")
 KOLBE_BOSS_MUSIC_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "Music",
@@ -35,6 +36,8 @@ BOSS_ROUND_MUSIC_PATHS = {
     16: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Elegy Tchaikovsky.ogg"),
     17: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Rotshild Rossini.ogg"),
     18: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Bah Morze.ogg"),
+    19: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Mozart_25_Wanderbilt.ogg"),
+    20: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Little_Моцарт.ogg"),
     21: os.path.join(os.path.dirname(DEFAULT_MENU_MUSIC_PATH), "Morgan Mozart.ogg"),
 }
 MENU_MUSIC_FADE_MS = 800
@@ -45,8 +48,10 @@ MUSIC_VOLUME_SCALE = 0.49
 class MenuMusic:
     """Manage the looping menu and gameplay music."""
 
-    def __init__(self, path=DEFAULT_MENU_MUSIC_PATH, fade_ms=MENU_MUSIC_FADE_MS, volume=1.0):
+    def __init__(self, path=DEFAULT_MENU_MUSIC_PATH, fade_ms=MENU_MUSIC_FADE_MS, volume=1.0, normal_music=False):
         self.menu_path = path
+        self.normal_music = normal_music
+        self._historical_path = None
         self.path = None
         self.fade_ms = max(0, int(fade_ms))
         self._loaded = False
@@ -129,14 +134,21 @@ class MenuMusic:
 
     def play(self, path=None):
         with self._lock:
+            self._historical_path = path
             self._play(path)
+
+    def set_normal_music(self, enabled):
+        with self._lock:
+            if self.normal_music != enabled:
+                self.normal_music = enabled
+                self._play(self._historical_path)
 
     def play_round(self, boss_number):
         if boss_number is None:
             self.play()
             return
         path = BOSS_ROUND_MUSIC_PATHS.get(boss_number)
-        if path and os.path.isfile(path):
+        if self.normal_music or (path and os.path.isfile(path)):
             self.play(path)
         else:
             self.stop()
@@ -149,7 +161,7 @@ class MenuMusic:
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
 
-            requested_path = os.path.abspath(path or self.menu_path)
+            requested_path = NORMAL_MUSIC_PATH if self.normal_music else os.path.abspath(path or self.menu_path)
             track_changed = (
                 self._loaded
                 and os.path.normcase(self.path or "") != os.path.normcase(requested_path)
@@ -218,6 +230,10 @@ class MenuMusic:
     def return_to_menu(self):
         """Fade out the round track while the next screen is already open."""
         with self._lock:
+            self._historical_path = None
+            if self.normal_music:
+                self._play(None)
+                return
             menu_path = os.path.abspath(self.menu_path)
             if not self._loaded or self.path == menu_path or self._paused or not self._volume:
                 self._play(None)

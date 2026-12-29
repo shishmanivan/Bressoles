@@ -494,6 +494,37 @@ class NewspaperTests(unittest.TestCase):
                         self.assertTrue(page.screen.get_rect().contains(button))
                     self.assertLess(rect.bottom, page.screen.get_height())
 
+    def test_golden_stocks_news_stays_in_middle_column_with_rebate_on_left(self):
+        page = make_page()
+        page._newspaper_event('rebate', sale_percent=90)
+        page.golden_stocks_reward_card = 434
+        for language in SUPPORTED_LANGUAGES:
+            set_language(language)
+            for level in (1, 4, 7):
+                with self.subTest(language=language, level=level):
+                    page.level_number = level
+                    self.assertEqual(page._newspaper_featured_article(0),
+                                     (text('rebate'), text('rebate_sale', percent=90)))
+                    self.assertEqual(page._newspaper_featured_article(1), (
+                        text('golden_stocks_triggered', card='Golden Stocks'),
+                        text('golden_stocks_reward', card='Shareholder Base')))
+                    self.assertIsNone(page._newspaper_featured_article(2))
+                    page._newspaper_surface_cache = None
+                    with patch.object(page, '_newspaper_featured_article',
+                                      wraps=page._newspaper_featured_article) as featured:
+                        page._draw_newspaper()
+                    self.assertEqual([call.args[0] for call in featured.call_args_list], [0, 1, 2])
+
+    def test_golden_stocks_news_requires_a_reward_from_this_round(self):
+        page = make_page()
+        # A spent card from an earlier round must not create a new article.
+        with patch.object(game_state, 'golden_stocks_triggered', True):
+            self.assertIsNone(page._newspaper_featured_article(1))
+            page.golden_stocks_reward_card = None
+            self.assertIsNone(page._newspaper_featured_article(1))
+            page.golden_stocks_reward_card = 402
+            self.assertIsNotNone(page._newspaper_featured_article(1))
+
     def test_legacy_missing_history_is_not_invented(self):
         page = make_page()
         page.newspaper_events = []

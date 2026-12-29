@@ -165,8 +165,6 @@ def load_levels_config():
 
 def get_level_rounds_required(level_num, rounds_config=None, levels_config=None):
     """Return rounds required before boss for a level."""
-    if level_num == 7:
-        return 4
     levels_config = levels_config if levels_config is not None else load_levels_config()
     cfg_val = (levels_config.get(level_num, {}) or {}).get("Rounds")
     if cfg_val is not None and cfg_val >= 0:
@@ -176,7 +174,7 @@ def get_level_rounds_required(level_num, rounds_config=None, levels_config=None)
     if cfg_val and cfg_val > 0:
         return cfg_val
 
-    return 1
+    return 3 if level_num == 7 else 1
 
 
 def load_goals_level2():

@@ -28,7 +28,7 @@ SELECTED = (181, 160, 128)
 
 class SettingsPage:
     def __init__(self, screen, background, font_path, lang_dict=None,
-                 music_volume=None, on_volume_change=None, in_game=False):
+                 music_volume=None, on_volume_change=None, in_game=False, on_music_change=None):
         self.screen = screen
         self.clock = pygame.time.Clock()
         self.menu_sound = load_card_hover_sound()
@@ -36,6 +36,7 @@ class SettingsPage:
         russian = load_language("RU")
         self.text_keys = {value: key for key, value in russian.items()}
         self.on_volume_change = on_volume_change
+        self.on_music_change = on_music_change
         self.values = load_settings()
         if music_volume is None:
             music_volume = self.values['music_volume']
@@ -69,6 +70,8 @@ class SettingsPage:
             'fullscreen': pygame.Rect(91, 457, 454, 44),
             'music': self.slider_rect.inflate(12, 60),
             'sound': self.sound_slider_rect.inflate(12, 60),
+            'historical_music': pygame.Rect(91, 763, 454, 40),
+            'normal_music': pygame.Rect(91, 808, 454, 40),
             'info': self.info_rect, 'save': self.save_rect,
         }
         if not in_game:
@@ -204,6 +207,8 @@ class SettingsPage:
             self._size = None
             self._layout()
         self._set_volume(self.original['music_volume'])
+        if self.on_music_change and self.values['normal_music'] != self.original['normal_music']:
+            self.on_music_change(self.original['normal_music'])
         set_effects_volume(self.original['sound_volume'])
         return 'back'
 
@@ -244,6 +249,12 @@ class SettingsPage:
         elif name in ('window', 'fullscreen'):
             self.values['fullscreen'] = name == 'fullscreen'
             self._preview_video()
+        elif name in ('historical_music', 'normal_music'):
+            normal = name == 'normal_music'
+            if normal != self.values['normal_music']:
+                self.values['normal_music'] = normal
+                if self.on_music_change:
+                    self.on_music_change(normal)
         elif name == 'info':
             self.values['show_card_info'] = not self.values['show_card_info']
         return None
@@ -388,9 +399,9 @@ class SettingsPage:
         self._slide(self.slider_rect, self.music_volume)
         self._slide(self.sound_slider_rect, self.values['sound_volume'])
         self._text('Историческая музыка', (91, 763, 360, 40), 24)
-        self._text('Нормальная музыка', (91, 808, 360, 40), 24, color=(126, 105, 78))
-        self._box(pygame.Rect(485, 768, 30, 30), True, True)
-        self._box(pygame.Rect(485, 813, 30, 30), False, True)
+        self._text('Нормальная музыка', (91, 808, 360, 40), 24)
+        self._box(pygame.Rect(485, 768, 30, 30), not self.values['normal_music'])
+        self._box(pygame.Rect(485, 813, 30, 30), self.values['normal_music'])
         self._text('Показывать информацию', (636, 322, 390, 35), 25)
         self._text('по картам', (636, 358, 390, 35), 25)
         self._box(self.info_rect, self.values['show_card_info'])

@@ -13,6 +13,7 @@ from adaptive_page import AdaptivePage, adaptive_draw, content_rect
 from asset_loaders import find_font_path_or_exit
 from boss_page import BossPage
 from round_page import ROUND_BUTTON_PRESS_MS, RoundPage
+from round_page_assets import ROUND_GRAPH_ORIGIN
 from gameplay_page import GameplayPage
 from gameplay_layout import compute_bottom_hand_layout
 from profile_page import ProfilePage
@@ -126,6 +127,45 @@ class AdaptivePagesTests(unittest.TestCase):
                             end_turn.assert_called_once()
             if isinstance(page, GameplayPage):
                 self.assertTrue(page.screen.get_rect().contains(page.end_button_rect))
+
+    def test_round_route_discards_abandoned_selection_after_reload(self):
+        page = RoundPage(
+            pygame.Surface((1366, 768)), self.font, 1, 0, test_mode=True,
+            load_rounds_config=lambda: {1: {"E": 30, "M": 60, "H": 90, "Rounds": 2}},
+            load_levels_config=lambda: {},
+            load_boss_rewards=game_data.load_boss_rewards,
+            load_rewards_config=game_data.load_rewards_config,
+            round_progress={
+                "completed_rounds": [],
+                "round_selections": {"1": {"key": "m"}},
+                "saved_lines": [[235, 832, 350, 250]],
+            },
+        )
+        self.assertEqual(page.export_round_progress()["round_selections"], {})
+        self.assertEqual(page.saved_lines, [])
+
+        page.draw()
+        hard_center = page.button_h_rect.center
+        self.assertIsNone(self.click(page, hard_center))
+        self.assertEqual(page.current_line, (*ROUND_GRAPH_ORIGIN, *hard_center))
+        with mock.patch("pygame.event.get", return_value=[]), mock.patch(
+            "pygame.time.get_ticks", return_value=1000
+        ) as ticks:
+            page.draw()
+            ticks.return_value += ROUND_BUTTON_PRESS_MS
+            page.draw()
+            self.assertEqual(page.handle_input(), "button_h")
+
+        self.assertEqual(page.export_round_progress()["round_selections"], {})
+        self.assertEqual(page.saved_lines, [])
+        page.mark_round_completed(1)
+        self.assertEqual(page.export_round_progress()["round_selections"], {"1": {"key": "h"}})
+        self.assertEqual(page.saved_lines, [(*ROUND_GRAPH_ORIGIN, *hard_center)])
+
+        page.draw()
+        medium_center = page.button_m_rect.center
+        self.assertIsNone(self.click(page, medium_center))
+        self.assertEqual(page.current_line, (*hard_center, *medium_center))
 
     def click(self, page, logical_position):
         rect = content_rect(page.viewport.get_size())

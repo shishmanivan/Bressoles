@@ -1,7 +1,7 @@
 """Lifetime random-roll statistics owned by a newly created player profile.
 
 Counts describe sampled directions, before price limits or card reactions.
-Forced movements and guaranteed distributions are excluded by the sampler.
+Version 3 excludes card overrides but keeps odds built up to 100%.
 """
 
 OUTCOMES = ("rise", "fall", "flat")
@@ -10,7 +10,7 @@ SCOPES = ("all", "invested")
 
 def empty_stats():
     return {
-        "version": 2,
+        "version": 3,
         **{scope: {
             stock: {
                 "rolls": 0,

@@ -1,5 +1,21 @@
 [
   {
+    "Source": "Пересдать",
+    "RU": "Пересдать",
+    "ENG": "Redraw",
+    "DE": "Neu ziehen",
+    "HU": "Újraosztás",
+    "FR": "Redistribuer"
+  },
+  {
+    "Source": "Нажмите стрелки под рукой. Один раз замешайте руку в колоду и получите столько же карт.",
+    "RU": "Нажмите стрелки под рукой. Один раз замешайте руку в колоду и получите столько же карт.",
+    "ENG": "Click the arrows below your hand to shuffle your hand into the deck and draw the same number of cards once.",
+    "DE": "Klicke auf die Pfeile unter deiner Hand. Mische einmal deine Hand ins Deck und ziehe genauso viele Karten.",
+    "HU": "Kattints a kezed alatti nyilakra. Egyszer visszakeverheted a lapjaidat, és ugyanannyit húzhatsz.",
+    "FR": "Cliquez sur les flèches sous votre main pour mélanger votre main au paquet et reprendre autant de cartes, une seule fois."
+  },
+  {
     "Source": "Allowance",
     "RU": "Allowance",
     "ENG": "Allowance",
@@ -1920,12 +1936,12 @@
     "FR": "Préservation du capital"
   },
   {
-    "Source": "Продаёт акции за 130% от их стоимости. Каждый раз, когда акции A падают, это число увеличивается ещё на 2%.",
-    "RU": "Продаёт акции за 130% от их стоимости. Каждый раз, когда акции A падают, это число увеличивается ещё на 2%.",
-    "ENG": "Sells shares for 130% of their value. Each fall in stock A increases this by another 2 percentage points.",
-    "DE": "Verkauft Aktien für 130 % ihres Wertes. Jeder Kursrückgang der A-Aktie erhöht diesen Wert um weitere 2 Prozentpunkte.",
-    "HU": "A részvényeket az értékük 130%-áért adja el. Az A részvény minden esése további 2 százalékponttal növeli ezt az arányt.",
-    "FR": "Vend les actions à 130 % de leur valeur. Chaque baisse de l’action A augmente encore ce taux de 2 points."
+    "Source": "Продаёт акции за 130% их стоимости. Каждое падение акций A добавляет 2 процентных пункта до конца забега.",
+    "RU": "Продаёт акции за 130% их стоимости. Каждое падение акций A добавляет 2 процентных пункта до конца забега.",
+    "ENG": "Sells shares for 130% of their value. Each fall in stock A adds 2 percentage points for the rest of the run.",
+    "DE": "Verkauft Aktien für 130 % ihres Wertes. Jeder Kursrückgang von Aktie A erhöht diesen Satz bis zum Ende des Durchlaufs um 2 Prozentpunkte.",
+    "HU": "A részvényeket az értékük 130%-áért adja el. Az A részvény minden árfolyamesése 2 százalékponttal növeli ezt az arányt a menet végéig.",
+    "FR": "Vend les actions à 130 % de leur valeur. Chaque baisse de l’action A ajoute 2 points de pourcentage jusqu’à la fin de la partie."
   },
   {
     "Source": "Hedger: один раз за раунд позволяет взять любую карту из колоды в руку, если есть место.",
@@ -2976,6 +2992,14 @@
     "FR": "Améliorer la carte {v0} ?"
   },
   {
+    "Source": "Перед банкротством или биржевым крахом продаёт затронутые акции по цене до падения.",
+    "RU": "Перед банкротством или биржевым крахом продаёт затронутые акции по цене до падения.",
+    "ENG": "Before a bankruptcy or market crash, sells the affected shares at their pre-drop price.",
+    "DE": "Verkauft die betroffenen Aktien vor einer Insolvenz oder einem Börsencrash zum Kurs vor dem Einbruch.",
+    "HU": "Csőd vagy tőzsdekrach előtt az árfolyamesés előtti áron adja el az érintett részvényeket.",
+    "FR": "Avant une faillite ou un krach boursier, vend les actions concernées au cours précédant la chute."
+  },
+  {
     "Source": "Открывает карту {v0}: теперь она может появляться в следующих забегах. {v1}",
     "RU": "Открывает карту {v0}: теперь она может появляться в следующих забегах. {v1}",
     "ENG": "Unlocks card {v0}, allowing it to appear in future runs. {v1}",
@@ -3152,12 +3176,12 @@
     "FR": "Inchangé"
   },
   {
-    "Source": "Добавляет 4% к итоговому эффекту Rebate если сыграна только одна карта за ход и 2% если сыграно только две карты",
-    "RU": "Добавляет 4% к итоговому эффекту Rebate если сыграна только одна карта за ход и 2% если сыграно только две карты",
-    "ENG": "Adds 4% to the final Rebate effect if only one card is played during a turn, and 2% if only two cards are played.",
-    "DE": "Erhöht den endgültigen Rebate-Effekt um 4%, wenn in einem Zug nur eine Karte gespielt wird, und um 2%, wenn nur zwei Karten gespielt werden.",
-    "HU": "4%-kal növeli a Rebate végső hatását, ha egy körben csak egy kártyát játszol ki, és 2%-kal, ha csak két kártyát játszol ki.",
-    "FR": "Ajoute 4 % à l’effet final de la carte Prime de cession si une seule carte est jouée pendant le tour, ou 2 % si exactement deux cartes sont jouées."
+    "Source": "За ход с одной картой или без карт добавляет 4% к эффекту Rebate, с двумя картами — 2%. Бонус накапливается до конца забега.",
+    "RU": "За ход с одной картой или без карт добавляет 4% к эффекту Rebate, с двумя картами — 2%. Бонус накапливается до конца забега.",
+    "ENG": "Adds 4% to Rebate when you play zero or one card in a turn, or 2% for exactly two cards. The bonus accumulates until the end of the run.",
+    "DE": "Erhöht den Rebate-Effekt pro Zug um 4% bei keiner oder einer gespielten Karte und um 2% bei genau zwei Karten. Der Bonus summiert sich bis zum Ende des Durchlaufs.",
+    "HU": "Ha egy körben nulla vagy egy kártyát játszol ki, a Rebate hatása 4%-kal nő, pontosan két kártyánál 2%-kal. A bónusz a menet végéig halmozódik.",
+    "FR": "Ajoute 4 % à l’effet de la Prime de cession si vous jouez zéro ou une carte pendant le tour, ou 2 % pour exactement deux cartes. Le bonus se cumule jusqu’à la fin de la partie."
   },
   {
     "Source": "Убирает эффект акционеров (они не будут блокировать рынки). Также блокирует попадание в колоду карт Shareholder",
@@ -3494,6 +3518,22 @@
     "DE": "Leerverkäufer",
     "HU": "Fedezetlen eladó",
     "FR": "Vendeur à découvert"
+  },
+  {
+    "Source": "Risk",
+    "RU": "Риск",
+    "ENG": "Risk",
+    "DE": "Risiko",
+    "HU": "Kockázat",
+    "FR": "Risque"
+  },
+  {
+    "Source": "Всегда приходит в стартовой руке. С вероятностью 80% увеличит цену в два раза, с вероятностью 20% уменьшит цену в два раза. Можно использовать только на первом, втором и третьем ходах.",
+    "RU": "Всегда приходит в стартовой руке. С вероятностью 80% увеличит цену в два раза, с вероятностью 20% уменьшит цену в два раза. Можно использовать только на первом, втором и третьем ходах.",
+    "ENG": "Always in your starting hand. An 80% chance to double the price and a 20% chance to halve it. Play only on turns 1, 2 or 3.",
+    "DE": "Immer in der Starthand. Mit 80 % Wahrscheinlichkeit verdoppelt sich der Kurs, mit 20 % halbiert er sich. Nur in den ersten drei Zügen spielbar.",
+    "HU": "Mindig a kezdőkezedbe kerül. Az árfolyam 80% eséllyel megduplázódik, 20% eséllyel a felére csökken. Csak az első három körben játszható ki.",
+    "FR": "Toujours dans votre main de départ. Le cours a 80 % de chances de doubler et 20 % de chances de diminuer de moitié. Jouable uniquement aux trois premiers tours."
   },
   {
     "Source": "Blue Chips",

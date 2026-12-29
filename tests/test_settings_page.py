@@ -50,6 +50,19 @@ class SettingsPageTests(unittest.TestCase):
         changed.assert_called_with(.7)
         effects.assert_called_once_with(1.)
 
+    def test_music_preview_cancel_and_save(self):
+        changed = Mock()
+        page = SettingsPage(self.screen, None, None, on_music_change=changed)
+        page._activate('normal_music')
+        changed.assert_called_once_with(True)
+        page._cancel()
+        changed.assert_called_with(False)
+        page = self.page()
+        page._activate('normal_music')
+        with patch('settings_page.save_settings') as save:
+            page._save()
+        self.assertTrue(save.call_args.args[0]['normal_music'])
+
     def test_in_game_sliders_apply_independently_and_save(self):
         music = Mock()
         page = SettingsPage(self.screen, None, None, music_volume=.8, on_volume_change=music, in_game=True)

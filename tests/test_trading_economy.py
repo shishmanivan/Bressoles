@@ -11,6 +11,40 @@ from gameplay_trade_actions import apply_arrow_trade
 from simple_stock_bot import SimpleStockBot
 
 
+class LittleTests(unittest.TestCase):
+    def test_auto_sale_and_one_turn_market_lock(self):
+        page = GameplayPage.__new__(GameplayPage)
+        page.Day, page.LastTurn = 1, 8
+        page.Money = 5
+        page.Aquantity, page.Bquantity, page.Cquantity = 2, 0, 3
+        page.Aprice, page.BPrice, page.CPrice = 6, 10, 14
+        page.little_rotation = True
+        page.cash_register_sound = mock.Mock()
+        page.little_sale_sound = mock.Mock()
+        page.final_auto_liquidation_applied = False
+        page._is_arrow_trading_disabled = lambda: False
+        for name in ("_apply_cash_yield_turn_bonus", "_complete_resolved_turn",
+                     "_newspaper_event", "_reset_continuation_growth_streak"):
+            setattr(page, name, mock.Mock())
+        page._finish_turn_after_astor_cash_burn()
+        page.little_sale_sound.play.assert_called_once_with()
+        page.cash_register_sound.play.assert_not_called()
+        self.assertEqual(page.final_auto_liquidation_animation["duration_ms"], 500)
+        page.final_auto_liquidation_animation["start_time"] = -2000
+        page.update_final_auto_liquidation_animation()
+        page._complete_resolved_turn.assert_called_once()
+        self.assertEqual((page.Money, page.Aquantity, page.Bquantity, page.Cquantity), (59, 0, 0, 0))
+        self.assertFalse(page.final_auto_liquidation_applied)
+        for market in range(3):
+            for arrow in range(4):
+                self.assertEqual(page._is_arrow_disabled(market, arrow), market != 1)
+        page.Day += 1
+        page._finish_turn_after_astor_cash_burn()
+        self.assertEqual(page.little_previous_markets, [])
+        page.little_sale_sound.play.assert_called_once_with()
+        self.assertEqual(page.Money, 59)
+
+
 class ArrowTradeTests(unittest.TestCase):
     def setUp(self):
         self.quantities = {
@@ -739,19 +773,27 @@ class DisclosureGameplayTests(unittest.TestCase):
         ):
             golden = page._get_disclosure_card_tooltip_content(302)
             rebate = page._get_disclosure_card_tooltip_content(407)
-            uptrend = page._get_disclosure_card_tooltip_content(410)
+            uptrend = page._get_field_card_tooltip_content(410)
 
             # Legacy values below the current base chance are clamped to 15%.
             self.assertIn("15%", golden[1])
         self.assertIn("156%", rebate[1])
-        self.assertIn("+24%", uptrend[1])
+        self.assertIn("Сейчас 24%", uptrend[1])
 
     def test_disclosure_card_percentages_are_hidden_after_expiration(self):
         page = self._page()
         with mock.patch.object(game_state, "disclosure_rounds_remaining", 0):
             self.assertIsNone(page._get_disclosure_card_tooltip_content(302))
-            self.assertIsNone(page._get_disclosure_card_tooltip_content(407))
-            self.assertIsNone(page._get_disclosure_card_tooltip_content(410))
+            page.hand_cards = [100, 100, 11]
+            page.active_gold_cards = [407, 410, 423, 420, 414]
+            page.active_black_cards = []
+            page.active_silver_cards = []
+            page.active_lifecycle_card_order = []
+            with mock.patch.object(game_state, "napoleondors", 3):
+                self.assertIn("Сейчас 40%", page._get_field_card_tooltip_content(423)[1])
+                self.assertIn("Сейчас 21%", page._get_field_card_tooltip_content(410)[1])
+                self.assertIn("Сейчас 208%", page._get_field_card_tooltip_content(407)[1])
+                self.assertNotIn("Сейчас", page._get_field_card_tooltip_content(420)[1])
 
 
 if __name__ == "__main__":

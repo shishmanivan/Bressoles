@@ -18,6 +18,7 @@ CARD_NAMES = {
     22: "Blue Chips",
     23: "Copy Left",
     24: "Copy Right",
+    25: "Risk",
     100: "Shareholder",
     110: "Rebate",
     111: "Deleverage",

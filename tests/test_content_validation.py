@@ -8,6 +8,7 @@ import game_state
 from boss_effects import parse_boss_functionality_spec, parse_boss_reward_spec
 from boss_logic import _ensure_level6_roster, get_boss_level_from_number, resolve_boss_number
 from content_validation import _read_csv_rows, validate_game_content
+from game_data import get_level_rounds_required
 from game_data import load_boss_rewards, load_cards_config, load_goals_level5, load_goals_level6, load_language
 from round_page import RoundPage
 from round_page_helpers import resolve_boss_goal
@@ -167,6 +168,17 @@ class ContentValidationTests(unittest.TestCase):
             (effect.kind, effect.target, effect.operator, effect.value),
             ("assignment", "LevelRounds", "+", 1),
         )
+
+    def test_three_rounds_from_level_three_with_an_extra_round_for_fulton(self):
+        bosses = load_boss_rewards()
+        for level in range(3, 8):
+            for boss, expected in ((18, 3), (3, 4)):
+                with self.subTest(level=level, boss=boss):
+                    page = RoundPage.__new__(RoundPage)
+                    page.level_number = level
+                    page.rounds_required = get_level_rounds_required(level)
+                    page._apply_level_rounds_functionality(bosses[boss]["Functionalities"])
+                    self.assertEqual(page.rounds_required, expected)
 
     def test_level_two_round_modifier_keeps_existing_limits(self):
         page = RoundPage.__new__(RoundPage)

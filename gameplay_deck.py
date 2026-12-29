@@ -1,6 +1,6 @@
 import random
 
-from card_catalog import BLUE_CHIPS_CARD_ID, DROP_CARD_IDS, RED_REBATE_CARD_ID
+from card_catalog import RISK_CARD_ID, RISK_MIN_LEVEL, BLUE_CHIPS_CARD_ID, DROP_CARD_IDS, RED_REBATE_CARD_ID
 from game_data import REWARD_TOKEN_RANDOM_SILVER
 
 
@@ -196,6 +196,7 @@ def build_initial_deck(
 
     bought_cards = dedupe_red_cards(
         card_id for card_id in (shop_deck_cards or []) if not is_silver_reward_card(card_id)
+        and (int(card_id) != RISK_CARD_ID or level_number >= RISK_MIN_LEVEL)
     )
     if bought_cards:
         base_deck.extend(tagged(bought_cards, "purchased", shop_purchase=True, source="shop"))
@@ -342,4 +343,6 @@ def setup_starting_deck_and_hand(
         if RED_REBATE_CARD_ID in guaranteed_cards:
             guaranteed_cards.remove(RED_REBATE_CARD_ID)
         guaranteed_cards.insert(0, RED_REBATE_CARD_ID)
+    if RISK_CARD_ID in deck and RISK_CARD_ID in (shop_deck_cards or []):
+        guaranteed_cards.insert(0, RISK_CARD_ID)
     return deal_starting_hand(deck, hand_size, guaranteed_cards)

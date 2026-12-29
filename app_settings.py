@@ -77,6 +77,7 @@ def load_settings(path=SETTINGS_FILE):
         "resolution": tuple(resolution),
         "fullscreen": data.get("fullscreen") is True,
         "music_volume": _clamp_volume(data.get("music_volume", DEFAULT_MUSIC_VOLUME)),
+        "normal_music": data.get("normal_music") is True,
         "sound_volume": _clamp_volume(data.get("sound_volume", DEFAULT_SOUND_VOLUME), DEFAULT_SOUND_VOLUME),
         "show_card_info": data.get("show_card_info") is not False,
         "always_lose_unlocked": data.get("always_lose_unlocked") is True,

@@ -2,7 +2,7 @@ import random
 from pathlib import Path
 from card_acquisition_stats import record_card_acquisitions
 
-from card_catalog import GOLDEN_STAKE_CARD_ID, MARKET_COPY_CARD_IDS, MARKET_COPY_MIN_LEVEL, PRICE_CARD_IDS, RED_REBATE_CARD_ID, get_price_card_spec
+from card_catalog import RISK_CARD_ID, RISK_MIN_LEVEL, GOLDEN_STAKE_CARD_ID, MARKET_COPY_CARD_IDS, MARKET_COPY_MIN_LEVEL, PRICE_CARD_IDS, RED_REBATE_CARD_ID, get_price_card_spec
 from game_data import REWARD_TOKEN_RANDOM_SILVER, load_cards_config
 
 
@@ -129,6 +129,7 @@ morse_shareholder_rounds = set()
 whitney_disclosure_active = False
 active_price_support_rounds = []
 protective_put_charges = 0
+swap_ready = False
 active_long_investments = []
 golden_stocks_chance_percent = 15
 golden_stocks_triggered = False
@@ -185,6 +186,7 @@ SHOP_SPECIAL_COSTS = {
     "disclosure": 2,
     "price_support": 2,
     "protective_put": 1,
+    "swap": 2,
     "compounding": 5,
     "replication": 2,
     "replication_plus": 6,
@@ -274,6 +276,7 @@ SHOP_CARD_COSTS = {
     22: 4,
     23: 5,
     24: 5,
+    RISK_CARD_ID: 4,
     17: 10,
     18: 15,
     117: 7,
@@ -420,6 +423,8 @@ active_lifecycle_card_order = []
 bear_goal_reduction_steps = 0
 windfall_boss_victories = 0
 amplification_bonuses = {}
+rebate_a_fall_bonus_percent = 0
+efficiency_bonus_percent = 0
 strategic_default_plays = 0
 overvaluation_multiplier = 1
 risk_premium_h_rounds = 0
@@ -1064,6 +1069,8 @@ def add_shop_card_to_level(level_number, card_id):
         return None
     if normalized in MARKET_COPY_CARD_IDS and level < MARKET_COPY_MIN_LEVEL:
         return None
+    if normalized == RISK_CARD_ID and level < RISK_MIN_LEVEL:
+        return None
     shop_deck_cards.append(normalized)
     print(f"Bought shop card {normalized}; persistent shop deck={shop_deck_cards}")
     return normalized
@@ -1088,7 +1095,9 @@ def has_selectable_lifecycle_cards():
 
 def clear_gold_cards(reason="defeat"):
     amplification_bonuses.clear()
-    global strategic_default_plays
+    global strategic_default_plays, efficiency_bonus_percent, rebate_a_fall_bonus_percent
+    rebate_a_fall_bonus_percent = 0
+    efficiency_bonus_percent = 0
     strategic_default_plays = 0
     global overvaluation_multiplier
     overvaluation_multiplier = 1
@@ -1134,7 +1143,9 @@ def consume_capital_preservation():
     if not capital_preservation_bought:
         return False
     amplification_bonuses.clear()
-    global strategic_default_plays
+    global strategic_default_plays, efficiency_bonus_percent, rebate_a_fall_bonus_percent
+    rebate_a_fall_bonus_percent = 0
+    efficiency_bonus_percent = 0
     strategic_default_plays = 0
     global overvaluation_multiplier
     overvaluation_multiplier = 1
@@ -1608,6 +1619,15 @@ def get_active_price_support_rounds():
         if remaining > 0:
             active.append(remaining)
     return active[:3]
+
+
+def is_swap_available(level_number):
+    return int(level_number or 0) >= 7 and not swap_ready
+
+
+def clear_swap():
+    global swap_ready
+    swap_ready = False
 
 
 def get_protective_put_charges():
@@ -2241,6 +2261,7 @@ def reset_level_attempt(level_number):
     clear_disclosure()
     active_price_support_rounds.clear()
     clear_protective_put()
+    clear_swap()
     clear_loan_offers()
     clear_long_investments()
     clear_bank_offer()
@@ -2309,6 +2330,7 @@ def complete_level_run(level_number):
     clear_disclosure()
     active_price_support_rounds.clear()
     clear_protective_put()
+    clear_swap()
     clear_loan_offers()
     clear_long_investments()
     clear_bank_offer()
@@ -3034,6 +3056,8 @@ def get_active_shop_offer_effects(level_number=None, defeated_count=None):
         add("price_support", remaining, "rounds")
     for _ in range(get_protective_put_charges()):
         add("protective_put")
+    if swap_ready:
+        add("swap")
 
     disclosure_remaining = get_disclosure_rounds_remaining()
     if disclosure_remaining > 0:
@@ -3291,10 +3315,15 @@ def build_shop_card_offer_pool(level_number=1):
         if card_id not in bought_cards and random.randint(1, 100) <= boosted_chance:
             pool.append(card_id)
 
+    eligible = {}
     if level >= MARKET_COPY_MIN_LEVEL:
+        eligible.update(dict.fromkeys(sorted(MARKET_COPY_CARD_IDS), 10))
+    if level >= RISK_MIN_LEVEL:
+        eligible[RISK_CARD_ID] = 20
+    if eligible:
         config = load_cards_config() or {}
-        for card_id in sorted(MARKET_COPY_CARD_IDS):
-            chance = int(config.get(card_id, {}).get("Variable", 10))
+        for card_id, default in eligible.items():
+            chance = int(config.get(card_id, {}).get("Variable", default))
             if card_id not in bought_cards and random.randint(1, 100) <= get_rare_card_pool_chance(chance):
                 pool.append(card_id)
 
@@ -3317,6 +3346,8 @@ def build_all_available_shop_cards(level_number=1):
     cards = [17, 18, 20, 21, 22, 117]
     if level >= MARKET_COPY_MIN_LEVEL:
         cards.extend(sorted(MARKET_COPY_CARD_IDS))
+    if level >= RISK_MIN_LEVEL:
+        cards.append(RISK_CARD_ID)
     cfg = load_cards_config() or {}
     for card_id, row in cfg.items():
         try:
@@ -3465,6 +3496,7 @@ def _available_screening_offer_ids(
         "disclosure": is_disclosure_offer_available(),
         "price_support": is_price_support_offer_available(),
         "protective_put": is_protective_put_offer_available(level),
+        "swap": is_swap_available(level),
         "compounding": is_compounding_offer_available(level),
         "replication": is_replication_offer_available(),
         "replication_plus": is_replication_plus_offer_available(),
@@ -3661,6 +3693,8 @@ def build_shop_special_offer_pool(
         rolled.append("price_support")
     if is_protective_put_offer_available(level) and random.randint(1, 100) <= get_shop_special_offer_chance(20):
         rolled.append("protective_put")
+    if is_swap_available(level) and random.randint(1, 100) <= get_shop_special_offer_chance(20):
+        rolled.append("swap")
     if variance_hit:
         rolled.append("variance")
     if loan_hit:

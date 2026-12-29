@@ -10,12 +10,31 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 
 from app_settings import load_music_volume, load_settings, save_music_volume
-from menu_music import BOSS_ROUND_MUSIC_PATHS, MenuMusic
+from menu_music import BOSS_ROUND_MUSIC_PATHS, NORMAL_MUSIC_PATH, MenuMusic
 from settings_page import SettingsPage
 from start_page import StartPage
 
 
 class MusicSettingsTests(unittest.TestCase):
+    def test_normal_loop_continues_between_screens_and_restores_current_score(self):
+        music = MenuMusic(fade_ms=0, normal_music=True)
+        with mock.patch("menu_music.pygame.mixer.get_init", return_value=True), \
+                mock.patch("menu_music.pygame.mixer.music") as player:
+            music.play()
+            music.play_round(4)
+            music.return_to_menu()
+            music.play_round(2)
+            player.load.assert_called_once_with(NORMAL_MUSIC_PATH)
+            player.play.assert_called_once_with(-1)
+            music.set_normal_music(False)
+            self.assertEqual(music.path, BOSS_ROUND_MUSIC_PATHS[2])
+            music._boss_durations[music.path] = 460
+            player.get_pos.return_value = 18000
+            music.set_normal_music(True)
+            music.return_to_menu()
+            music.set_normal_music(False)
+            self.assertEqual(music.path, music.menu_path)
+
     def test_round_end_leaves_music_playing_until_the_fade_finishes(self):
         track = BOSS_ROUND_MUSIC_PATHS[4]
         music = MenuMusic(fade_ms=0)

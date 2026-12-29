@@ -120,13 +120,7 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
 
         self.boss_selection = resolve_boss_selection(self.level_number, self.defeated_count)
 
-        rounds_cfg_value = (levels_cfg.get(self.level_number, {}) or {}).get("Rounds")
-        if rounds_cfg_value is None:
-            rounds_cfg_value = level_cfg.get("Rounds")
-        self.rounds_required = rounds_cfg_value if rounds_cfg_value and rounds_cfg_value > 0 else 1
-
-        if self.level_number == 7:
-            self.rounds_required = get_level_rounds_required(self.level_number, self.rounds_config, levels_cfg)
+        self.rounds_required = get_level_rounds_required(self.level_number, self.rounds_config, levels_cfg)
 
         self.hard_rounds_only = False
         if self.boss_number:
@@ -153,7 +147,7 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
                 key = selection.get("key")
             else:
                 key = selection
-            if key in ("e", "m", "h"):
+            if round_num in self.completed_rounds and key in ("e", "m", "h"):
                 self.round_selections[round_num] = {"key": key}
         self.Goal = None
         self.last_selected_round = None
@@ -241,23 +235,7 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
         self.line_width = 10
         self.current_line = None
         self.boss_current_line = None
-        self.saved_lines = [
-            tuple(line)
-            for line in (round_progress.get("saved_lines") or [])
-            if isinstance(line, (list, tuple)) and len(line) == 4
-        ]
-        rebuilt_lines = build_completed_round_lines(
-            self.completed_rounds,
-            self.round_selections,
-            self.button_base_rects,
-            self._get_round_offset,
-            origin=ROUND_GRAPH_ORIGIN,
-        )
-        if len(self.saved_lines) < len(rebuilt_lines):
-            self.saved_lines = rebuilt_lines
-        if self.saved_lines:
-            # Saved pixel geometry may predate the current coordinate artwork.
-            self.saved_lines[0] = (*ROUND_GRAPH_ORIGIN, *self.saved_lines[0][2:])
+        self._rebuild_completed_lines()
         self.last_hovered_button = None
         self.round_button_hover_scale = 0.96
         self._round_button_hover_images = {}
@@ -266,7 +244,7 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
         self._round_press_drawn = False
 
         self.hovered_button = None
-        self.last_selected_round = None
+        self._selected_difficulty = None
 
         self.boss_icon = None
         self.boss_icon_rect = None
@@ -280,6 +258,15 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
         }
 
         self._load_boss_icon_if_needed()
+
+    def _rebuild_completed_lines(self):
+        self.saved_lines = build_completed_round_lines(
+            self.completed_rounds,
+            self.round_selections,
+            self.button_base_rects,
+            self._get_round_offset,
+            origin=ROUND_GRAPH_ORIGIN,
+        )
 
     def export_round_progress(self):
         return {
@@ -543,7 +530,7 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
         for effect in parse_boss_functionality_spec(func_string):
             if effect.kind == "hard_rounds_only":
                 self.hard_rounds_only = True
-            if self.level_number == 7 or effect.kind != "assignment" or effect.target != "LevelRounds":
+            if effect.kind != "assignment" or effect.target != "LevelRounds":
                 continue
             if effect.operator == "+":
                 self.rounds_required += effect.value
@@ -559,6 +546,11 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
             round_num = self.get_current_active_round()
         if round_num is not None and round_num <= self.rounds_required:
             self.completed_rounds.add(round_num)
+            if round_num == self.last_selected_round and self._selected_difficulty is not None:
+                if round_num not in self.round_selections:
+                    self.round_selections[round_num] = {"key": self._selected_difficulty}
+                    self._rebuild_completed_lines()
+            self.current_line = None
         self._load_boss_icon_if_needed()
 
     def is_round_active(self, round_num):
@@ -591,13 +583,11 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
         if pending is not None:
             if not self._round_press_drawn:
                 return None
-            key, round_num, goal, line = pending
+            key, round_num, goal = pending
             self._pending_round_press = None
-            if line:
-                self.saved_lines.append(line)
             self.Goal = goal
             self.last_selected_round = round_num
-            self.round_selections[round_num] = {"key": key}
+            self._selected_difficulty = key
             return f"button_{key}"
 
         hint = getattr(self, "tutorial_hint", None)
@@ -703,7 +693,7 @@ class RoundPage(PauseMenuMixin, AdaptivePage):
                         goal = self.button_goals.get(key)
                         if can_play_round and rect and rect.collidepoint(event.pos) and goal is not None:
                             self._pending_round_press = (
-                                key, current_active_round, 2 if self.test_mode else goal, self.current_line,
+                                key, current_active_round, 2 if self.test_mode else goal,
                             )
                             self._round_press_started_at = None
                             self._round_press_drawn = False

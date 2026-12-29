@@ -233,6 +233,7 @@ def build_stock_price_animation_queue(
     price_support_markets=(),
     price_support_bonus=0,
     amplification=None,
+    exclude_forced_rolls=True,
 ):
     """Build price animation queue from the stock probability rules."""
     forced_rise_markets = _normalize_market_set(forced_rise_markets)
@@ -267,12 +268,13 @@ def build_stock_price_animation_queue(
         price_support_bonus=price_support_bonus,
     )
 
-    forced_flat = _normalize_market_set(force_flat_markets)
-
+    # Keep sampling in the same order. Only suppress the statistics sink
+    # for effective overrides, after Blue Chips has cancelled forced falls.
+    overridden = forced_rise_markets | forced_fall_markets | _normalize_market_set(force_flat_markets)
     return [
         _roll_market_animation(
             market, step, probabilities, forced_rise_markets, forced_fall_markets,
-            random_rolls=random_rolls,
+            random_rolls=None if exclude_forced_rolls and market in overridden else random_rolls,
         )
         for market, step in enumerate((step_a, step_b, step_c))
     ]

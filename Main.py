@@ -107,7 +107,7 @@ def _run_game(session):
     set_card_information_enabled(preferences["show_card_info"])
     pygame.display.set_caption("Bressoles")
     event("startup.audio.begin")
-    menu_music = MenuMusic(volume=load_music_volume())
+    menu_music = MenuMusic(volume=load_music_volume(), normal_music=preferences.get("normal_music", False))
     menu_music.play()
     
     event("startup.assets.begin")
@@ -182,6 +182,7 @@ def _run_game(session):
             Lang,
             music_volume=menu_music.volume,
             on_volume_change=menu_music.set_volume,
+            on_music_change=menu_music.set_normal_music,
             in_game=page is not None,
         )
         settings_result, _ = run_page(settings_page)
@@ -557,6 +558,11 @@ def _run_game(session):
             boss_position = 1
         update_level_boss_position_stats(level_number, boss_position, won)
 
+    def finish_level_seven_trial(level, defeated_count):
+        # During balancing, record the boss win without completing the campaign level.
+        mark_level_boss_position_result(level, defeated_count, True)
+        reset_level_attempt(level)
+
     def mark_level_run_loss_stage(
         level_number,
         stage_label,
@@ -687,6 +693,7 @@ def _run_game(session):
                 if active_game:
                     active_context = dict(active_game.get("context") or {})
                     resume_result = run_saved_gameplay(active_game)
+                    finished_trial = False
                     continue_resumed_level = False
                     if resume_result == "quit":
                         result = "quit"
@@ -718,7 +725,11 @@ def _run_game(session):
                         pending_level_number = level
                         continue
                     if resume_result in ("round_select", "level_select"):
-                        if resume_result == "round_select" and active_context.get("is_boss_fight"):
+                        won_boss = resume_result == "round_select" and active_context.get("is_boss_fight")
+                        if won_boss and int(active_context.get("level_number") or 0) == 7:
+                            finish_level_seven_trial(7, active_context.get("defeated_count", 0))
+                            finished_trial = True
+                        elif won_boss:
                             level = int(active_context.get("level_number", 1) or 1)
                             resolve_retention_selection(level)
                             rounds_config = load_rounds_config()
@@ -813,7 +824,8 @@ def _run_game(session):
                         profile_manager.clear_active_game(selected_slot)
                         if continue_resumed_level and shop_result != "main_menu":
                             pending_level_number = level
-                    continue
+                    if not finished_trial:
+                        continue
 
             rounds_config = load_rounds_config()
             test_mode = (result == "test_mode")
@@ -1173,6 +1185,11 @@ def _run_game(session):
                         gameplay_result = run_gameplay(gameplay_page)
 
                         if gameplay_result == "round_select":
+                            if boss_level == 7:
+                                finish_level_seven_trial(boss_level, bp_state["defeated"])
+                                if selected_slot and not test_mode:
+                                    profile_manager.clear_active_game(selected_slot)
+                                break
                             resolve_retention_selection(boss_level, test_mode)
                             current_boss = get_current_boss(bp_state) or {
                                 "defeated_count": bp_state["defeated"],
@@ -1191,9 +1208,6 @@ def _run_game(session):
                                 True,
                             )
                             complete_boss_position(bp_state, current_boss, boss_page=boss_page)
-                            if test_mode and boss_level == 7:
-                                reset_level_attempt(boss_level)
-                                break
                             if bp_state["defeated"] >= bosses_required:
                                 award_napoleondors_and_open_shop(
                                     boss_level,

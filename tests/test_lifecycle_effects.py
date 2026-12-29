@@ -602,7 +602,10 @@ class LifecycleEffectTests(unittest.TestCase):
             ]
             for description in descriptions:
                 self.assertIn("Гарантирует, что красная карта Rebate будет в стартовой руке.", description)
-                self.assertIn(f"Текущий бонус Rebate: +{bonus} п. п.", description)
+                if bonus:
+                    self.assertIn(f"Сейчас {bonus}%", description)
+                else:
+                    self.assertNotIn("Сейчас", description)
             from silver_black_page import CARD_TOOLTIPS, ReplicationGoldPage
             replication = ReplicationGoldPage.__new__(ReplicationGoldPage)
             replication.is_boss_fight = False
@@ -672,7 +675,7 @@ class LifecycleEffectTests(unittest.TestCase):
         title, description = page._get_field_card_tooltip_content(431)
 
         self.assertEqual(title, "Risk Premium")
-        self.assertIn("Текущий бонус карты: +20%", description)
+        self.assertIn("Сейчас 20%", description)
 
     def test_gold_disclosure_stacks_only_with_probability_effects(self):
         page = self._page(gold=[427, 427])
@@ -741,6 +744,29 @@ class LifecycleEffectTests(unittest.TestCase):
         )
         self.assertEqual(page.insider_c_growth_turns_remaining, 1)
 
+    def test_market_popups_include_forced_moves_but_skip_card_bonuses(self):
+        for market, step, source, expected in (
+            (0, 2, None, 2), (1, -4, None, -4), (2, 6, None, 6),
+            (2, -8, None, -8), (2, 8, None, 8), (0, -12, None, -8),
+            (1, 0, None, None), (2, 6, "insider", 6),
+            (0, -2, "selling_pressure", -2), (1, 4, "spoofing", 4),
+            (2, 8, "insider", 8), (2, 6, "momentum", None),
+        ):
+            with self.subTest(market=market, step=step, source=source):
+                page = self._page()
+                page.Aprice = page.BPrice = page.CPrice = 10
+                page.typewriter_sound = None
+                page.market_price_popups = {}
+                page.price_animation_queue = [{
+                    "market": market, "price_change": step, "source": source,
+                    "type": "rise" if step > 0 else "fall" if step else "unchanged",
+                }]
+                page._start_next_price_animation(now=100)
+                self.assertEqual(
+                    {i: popup["delta"] for i, popup in page.market_price_popups.items()},
+                    {} if expected is None else {market: expected},
+                )
+
     def test_insider_jumps_only_when_c_growth_animation_starts(self):
         page = self._page(gold=[404, 405])
         page.Aquantity = page.Bquantity = page.Cquantity = 0
@@ -750,7 +776,8 @@ class LifecycleEffectTests(unittest.TestCase):
         page.insider_c_growth_turns_remaining = 2
         page.lifecycle_card_jump_animations = {}
         page._start_card_jump_animation = mock.Mock()
-        page._apply_price_change = mock.Mock(return_value=False)
+        page.Aprice = page.BPrice = page.CPrice = 10
+        page.market_price_popups = {}
         page.typewriter_sound = None
 
         page.price_animation_queue = page.update_stock_prices()
@@ -761,6 +788,7 @@ class LifecycleEffectTests(unittest.TestCase):
         self.assertTrue(page._start_next_price_animation(now=200))
         page._start_card_jump_animation.assert_not_called()
         self.assertTrue(page._start_next_price_animation(now=300))
+        self.assertEqual(page.market_price_popups, {2: {"delta": 6, "start_time": 300, "elapsed": 0}})
         page._start_card_jump_animation.assert_called_once_with(
             page.lifecycle_card_jump_animations,
             1,

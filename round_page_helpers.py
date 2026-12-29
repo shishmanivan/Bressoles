@@ -98,13 +98,11 @@ def resolve_initial_button_goals(
             h_goal = apper_goal_boost(h_goal)
         return {"e": e_goal, "m": m_goal, "h": h_goal}
 
-    if level_number == 7:
-        return {key: get_level7_goal(1, key, defeated_count) for key in ("e", "m", "h")}
-
-    if level_number == 6:
-        e_goal = get_level6_goal(1, "e", defeated_count, False)
-        m_goal = get_level6_goal(1, "m", defeated_count, False)
-        h_goal = get_level6_goal(1, "h", defeated_count, False)
+    if level_number in (6, 7):
+        get_goal = get_level6_goal if level_number == 6 else get_level7_goal
+        e_goal = get_goal(1, "e", defeated_count, False)
+        m_goal = get_goal(1, "m", defeated_count, False)
+        h_goal = get_goal(1, "h", defeated_count, False)
         if is_apper_boss:
             e_goal = apper_goal_boost(e_goal)
             m_goal = apper_goal_boost(m_goal)
@@ -193,13 +191,11 @@ def refresh_button_goals_for_round(
             updated_goals["h"] = h_goal
         return updated_goals
 
-    if level_number == 7:
-        return {key: get_level7_goal(current_round, key, defeated_count) for key in ("e", "m", "h")}
-
-    if level_number == 6:
-        e_goal = get_level6_goal(current_round, "e", defeated_count, False)
-        m_goal = get_level6_goal(current_round, "m", defeated_count, False)
-        h_goal = get_level6_goal(current_round, "h", defeated_count, False)
+    if level_number in (6, 7):
+        get_goal = get_level6_goal if level_number == 6 else get_level7_goal
+        e_goal = get_goal(current_round, "e", defeated_count, False)
+        m_goal = get_goal(current_round, "m", defeated_count, False)
+        h_goal = get_goal(current_round, "h", defeated_count, False)
         if is_apper_boss:
             e_goal = apper_goal_boost(e_goal)
             m_goal = apper_goal_boost(m_goal)
@@ -290,17 +286,15 @@ def resolve_boss_goal(
             raise ValueError(f"Missing level 5 boss goal for position {defeated_count + 1}")
         return apper_goal_boost(boss_goal) if is_apper_boss else boss_goal
 
-    if level_number == 7:
-        return get_level7_goal(None, "e", defeated_count, True)
-
-    if level_number == 6:
-        boss_goal = get_level6_goal(None, "e", defeated_count, True)
+    if level_number in (6, 7):
+        get_goal = get_level6_goal if level_number == 6 else get_level7_goal
+        boss_goal = get_goal(None, "e", defeated_count, True)
         if boss_goal is None:
-            boss_goal = get_level6_goal(None, "m", defeated_count, True)
+            boss_goal = get_goal(None, "m", defeated_count, True)
         if boss_goal is None:
-            boss_goal = get_level6_goal(None, "h", defeated_count, True)
+            boss_goal = get_goal(None, "h", defeated_count, True)
         if boss_goal is None:
-            raise ValueError(f"Missing level 6 boss goal for position {defeated_count + 1}")
+            raise ValueError(f"Missing level {level_number} boss goal for position {defeated_count + 1}")
         return apper_goal_boost(boss_goal) if is_apper_boss else boss_goal
 
     boss_key = (level_number, boss_index)

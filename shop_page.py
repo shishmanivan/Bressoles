@@ -59,7 +59,23 @@ OFFER_DROP_MS = 450
 OFFER_DROP_STAGGER_MS = 200
 OFFER_EXIT_MS = 220
 
+def reroll_images(load_image):
+    artwork = load_image(os.path.join("Shop", "Other", "Reroll.png"))
+    artwork = artwork.subsurface(artwork.get_bounding_rect(min_alpha=10))
+    reroll_width = SHOP_BALANCE_ICON_SIZE
+    reroll_button = pygame.transform.smoothscale(
+        artwork, (reroll_width, round(reroll_width * artwork.get_height() / artwork.get_width()))
+    )
+    pressed_artwork = pygame.transform.rotate(artwork, -30)
+    press_scale = 0.96 * reroll_width / artwork.get_width()
+    reroll_button_pressed = pygame.transform.smoothscale(
+        pressed_artwork, tuple(round(size * press_scale) for size in pressed_artwork.get_size())
+    )
+    return reroll_button, reroll_button_pressed
+
+
 SPECIAL_ASSETS = {
+    "swap": ("Swap", os.path.join("Shop", "Swap.png")),
     "market_refresh": ("Market Refresh", os.path.join("Shop", "Market Refresh.png")),
     "moratorium": ("Мораторий", os.path.join("Shop", "Moratorium.png")),
     "delisting": ("Делистинг", os.path.join("Shop", "Delisting.png")),
@@ -102,6 +118,7 @@ SPECIAL_ASSETS = {
 }
 
 SPECIAL_DESCRIPTIONS = {
+    "swap": "Нажмите стрелки под рукой. Один раз замешайте руку в колоду и получите столько же карт.",
     "market_refresh": "Даёт 5 перебросов. Максимальный запас перебросов - 10",
     "flash_issue": "Добавляет одно место для серебряной, чёрной или золотой карты на один раунд. После раунда карта из исчезнувшего места возвращается в хранилище, а серебряная карта удаляется.",
     "moratorium": "Позволяет временно исключить одну золотую карту, которая вам не нравится. Она не будет попадаться в игре следующие 20 забегов",
@@ -177,6 +194,7 @@ CARD_DESCRIPTIONS = {
     18: "Умножает цену выбранной акции на 2 на два хода.",
     20: "Regulation: случайный рыночный бросок выбранной акции будет Flat 2 хода.",
     21: "Regulation: случайный рыночный бросок выбранной акции будет Flat 3 хода.",
+    25: "Всегда приходит в стартовой руке. С вероятностью 80% увеличит цену в два раза, с вероятностью 20% уменьшит цену в два раза. Можно использовать только на первом, втором и третьем ходах.",
     22: "Выбранные акции никогда не будут падать. Никакие карты не смогут опустить их цену. Всегда приходит в стартовой руке.",
     23: "После End Turn, в порядке очереди карт, один раз копирует цену, шаг роста/падения и вероятности падения, роста и флэта рынка слева. До конца хода можно перемещать. Играется на B или C.",
     24: "После End Turn, в порядке очереди карт, один раз копирует цену, шаг роста/падения и вероятности падения, роста и флэта рынка справа. До конца хода можно перемещать. Играется на A или B.",
@@ -192,7 +210,7 @@ CARD_DESCRIPTIONS = {
 
 CARD_DESCRIPTIONS.update(
     {
-        407: "Продаёт акции за 130% от их стоимости. Каждый раз, когда акции A падают, это число увеличивается ещё на 2%.",
+        407: "Продаёт акции за 130% их стоимости. Каждое падение акций A добавляет 2 процентных пункта до конца забега.",
         408: "Hedger: один раз за раунд позволяет взять любую карту из колоды в руку, если есть место.",
         410: "Добавляет к эффекту Rebate по 2% за каждый имеющийся наполеондор.",
         411: "На четвёртом ходу акции, которыми владеет игрок, гарантированно растут.",
@@ -220,7 +238,7 @@ CARD_DESCRIPTIONS.update(
         433: "Гарантирует две Drop-карты в стартовой руке, если они есть в колоде.",
         436: "Отключает все Conditions уровня на время действия карты: раунд проходит по обычным правилам. Также блокирует попадание в колоду каждую вторую карту Shareholder",
         434: "В конце раунда даёт 1 наполеондор за каждого Shareholder в колоде.",
-        435: "Добавляет 4% к итоговому эффекту Rebate если сыграна только одна карта за ход и 2% если сыграно только две карты",
+        435: "За ход с одной картой или без карт добавляет 4% к эффекту Rebate, с двумя картами — 2%. Бонус накапливается до конца забега.",
     }
 )
 LICENSE_EFFECT_DESCRIPTIONS = {
@@ -370,17 +388,7 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
         self.button_rect = self.next_button.get_rect()
         self.button_rect.center = (self.panel_rect.centerx, self.panel_rect.bottom - 120)
         self.next_button_sound = load_button_sound()
-        artwork = self._load_image(os.path.join("Shop", "Other", "Reroll.png"))
-        artwork = artwork.subsurface(artwork.get_bounding_rect(min_alpha=10))
-        reroll_width = SHOP_BALANCE_ICON_SIZE
-        self.reroll_button = pygame.transform.smoothscale(
-            artwork, (reroll_width, round(reroll_width * artwork.get_height() / artwork.get_width()))
-        )
-        pressed_artwork = pygame.transform.rotate(artwork, -30)
-        press_scale = 0.96 * reroll_width / artwork.get_width()
-        self.reroll_button_pressed = pygame.transform.smoothscale(
-            pressed_artwork, tuple(round(size * press_scale) for size in pressed_artwork.get_size())
-        )
+        self.reroll_button, self.reroll_button_pressed = reroll_images(self._load_image)
         self.reroll_rect = self.reroll_button.get_rect()
         self._reroll_pending = False
         self._reroll_press_until = None
@@ -1356,6 +1364,16 @@ class ShopPage(PauseMenuMixin, AdaptivePage):
             self._sync_balance()
             self.sold_offer_indexes.add(index)
             self.message = SPECIAL_DESCRIPTIONS["price_support"]
+            return
+
+        if special_id == "swap":
+            if not game_state.is_swap_available(self.level_number):
+                return
+            game_state.swap_ready = True
+            self._charge_offer(cost)
+            self._sync_balance()
+            self.sold_offer_indexes.add(index)
+            self.message = SPECIAL_DESCRIPTIONS["swap"]
             return
 
         if special_id == "protective_put":

@@ -463,6 +463,7 @@ def _empty_progress():
         "whitney_disclosure_active": False,
         "active_price_support_rounds": [],
         "protective_put_charges": 0,
+        "swap_ready": False,
         "active_long_investments": [],
         "golden_stocks_chance_percent": game_state.GOLDEN_STOCKS_BASE_CHANCE,
         "golden_stocks_triggered": False,
@@ -477,6 +478,8 @@ def _empty_progress():
         "bear_goal_reduction_steps": 0,
         "windfall_boss_victories": 0,
         "amplification_bonuses": {},
+        "rebate_a_fall_bonus_percent": 0,
+        "efficiency_bonus_percent": 0,
         "strategic_default_plays": 0,
         "overvaluation_multiplier": 1,
         "risk_premium_h_rounds": 0,
@@ -1108,6 +1111,7 @@ def apply_profile_to_game_state(profile_or_slot):
         game_state.protective_put_charges = max(0, min(3, int(progress.get("protective_put_charges", 0) or 0)))
     except (TypeError, ValueError):
         game_state.protective_put_charges = 0
+    game_state.swap_ready = bool(progress.get("swap_ready", False))
     game_state.active_long_investments = _restore_int_list(progress.get("active_long_investments") or [])[
         : game_state.LONG_MAX_ACTIVE
     ]
@@ -1148,6 +1152,14 @@ def apply_profile_to_game_state(profile_or_slot):
         key: bonus for key, bonus in (progress.get("amplification_bonuses") or {}).items()
         if isinstance(bonus, int) and bonus > 0
     }
+    try:
+        game_state.rebate_a_fall_bonus_percent = max(0, int(progress.get("rebate_a_fall_bonus_percent", 0)))
+    except (TypeError, ValueError):
+        game_state.rebate_a_fall_bonus_percent = 0
+    try:
+        game_state.efficiency_bonus_percent = max(0, int(progress.get("efficiency_bonus_percent", 0)))
+    except (TypeError, ValueError):
+        game_state.efficiency_bonus_percent = 0
     try:
         game_state.strategic_default_plays = max(0, int(progress.get('strategic_default_plays', 0)))
     except (ValueError, TypeError):
@@ -1412,6 +1424,7 @@ def _capture_progress():
         "whitney_disclosure_active": bool(game_state.whitney_disclosure_active),
         "active_price_support_rounds": game_state.get_active_price_support_rounds(),
         "protective_put_charges": game_state.get_protective_put_charges(),
+        "swap_ready": game_state.swap_ready,
         "active_long_investments": _serialize_int_list(game_state.get_active_long_investments()),
         "golden_stocks_chance_percent": game_state.get_golden_stocks_chance_percent(),
         "golden_stocks_triggered": game_state.is_golden_stocks_triggered(),
@@ -1426,6 +1439,8 @@ def _capture_progress():
         "bear_goal_reduction_steps": int(game_state.bear_goal_reduction_steps or 0),
         "windfall_boss_victories": game_state.get_windfall_boss_victories(),
         "amplification_bonuses": dict(game_state.amplification_bonuses),
+        "rebate_a_fall_bonus_percent": game_state.rebate_a_fall_bonus_percent,
+        "efficiency_bonus_percent": game_state.efficiency_bonus_percent,
         "strategic_default_plays": game_state.strategic_default_plays,
         "overvaluation_multiplier": game_state.get_overvaluation_multiplier(),
         "risk_premium_h_rounds": game_state.get_risk_premium_h_rounds(),

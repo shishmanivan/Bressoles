@@ -352,6 +352,19 @@ class NewspaperReportMixin(OtherStatsMixin):
     def _newspaper_font(self, size, bold=False):
         return newspaper_font(size, bold)
 
+    def _newspaper_featured_article(self, column):
+        if column == 0:
+            rebate = next((e for e in getattr(self, 'newspaper_events', [])
+                           if e.get('kind') == 'rebate'), None)
+            if rebate is not None:
+                return text('rebate'), text('rebate_sale', percent=rebate['sale_percent'])
+        elif column == 1:
+            reward = getattr(self, 'golden_stocks_reward_card', None)
+            if reward is not None:
+                return (text('golden_stocks_triggered', card=self._newspaper_card_name(302)),
+                        text('golden_stocks_reward', card=self._newspaper_card_name(reward)))
+        return None
+
     def _newspaper_button(self, rect, label, font_size=15, screen=None):
         screen = self.screen if screen is None else screen
         pygame.draw.rect(screen, (232, 212, 168), rect, border_radius=3)
@@ -390,6 +403,21 @@ class NewspaperReportMixin(OtherStatsMixin):
             for index, (heading, paragraphs) in enumerate(self._newspaper_columns()):
                 x = round(rect.width * .028) + index * column_width + 9
                 y = round(rect.height * .341)
+                featured = self._newspaper_featured_article(index)
+                if featured is not None:
+                    label_text, note = featured
+                    label_font = self._newspaper_font(19, True)
+                    for line in wrap_lines(label_text, label_font, body_width):
+                        label = label_font.render(line, True, (34, 26, 19))
+                        surface.blit(label, label.get_rect(centerx=x + body_width // 2, top=y))
+                        y += label.get_height() + 3
+                    note_font = self._newspaper_font(28)
+                    for line in wrap_lines(note, note_font, body_width):
+                        surface.blit(note_font.render(line, True, (38, 30, 21)), (x, y))
+                        y += note_font.get_linesize()
+                    y += 4
+                    pygame.draw.line(surface, (66, 48, 26), (x, y), (x + body_width - 1, y))
+                    y += 7
                 hsize = 19
                 while hsize > 11 and self._newspaper_font(hsize, True).size(text(heading))[0] > body_width:
                     hsize -= 1

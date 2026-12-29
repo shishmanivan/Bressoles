@@ -219,7 +219,7 @@ class MarketCopyCardTests(unittest.TestCase):
         self.assertEqual(page._record_efficiency_turn_bonus(), 2)
         page._lock_market_cards()
         page.Day += 1
-        self.assertEqual(page._record_efficiency_turn_bonus(), 0)
+        self.assertEqual(page._record_efficiency_turn_bonus(), 4)
 
     def test_copy_c_fall_is_recorded_during_resolution(self):
         page = self.page()
